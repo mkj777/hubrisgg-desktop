@@ -2,6 +2,8 @@ import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, shell } from 
 import { join } from "node:path";
 import type { AccountInput, Result } from "../shared/types.ts";
 import { fetchProfile, RateLimitError } from "./hubris.ts";
+import { addLastSeason } from "./opgg.ts";
+import { createSecretClipboard } from "./secretClipboard.ts";
 import { createVault } from "./vault.ts";
 
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
@@ -47,10 +49,21 @@ const registerIpc = () => {
   handle("vault:remove", (id: string) => vault.remove(id));
   handle("vault:refresh", async (id: string) => {
     const account = await vault.get(id);
-    const profile = await fetchProfile((url, init) => net.fetch(url, init), account);
-    return vault.setProfile(account, profile);
+    const request = (url: string, init: RequestInit) => net.fetch(url, init);
+    const profile = await fetchProfile(request, account);
+    const complete = await addLastSeason(request, account.region, account.profile, profile);
+    return vault.setProfile(account, complete);
   });
-  handle("clipboard:copy", async (text: string) => clipboard.writeText(String(text)));
+  const secrets = createSecretClipboard(clipboard);
+  handle("clipboard:copy", async (text: string, secret: boolean) =>
+    secrets.copy(String(text), secret === true),
+  );
+  // Reading the clipboard is asynchronous, so quitting waits for it once.
+  app.on("will-quit", (event) => {
+    if (!secrets.isPending()) return;
+    event.preventDefault();
+    void secrets.clearNow().finally(() => app.quit());
+  });
 };
 
 const createWindow = () => {

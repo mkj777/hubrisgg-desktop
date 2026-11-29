@@ -7,8 +7,8 @@ const api: VaultApi = {
   update: (id, input) => ipcRenderer.invoke("vault:update", id, input),
   remove: (id) => ipcRenderer.invoke("vault:remove", id),
   refresh: (id) => ipcRenderer.invoke("vault:refresh", id),
-  copy: async (text) => {
-    await ipcRenderer.invoke("clipboard:copy", text);
+  copy: async (text, secret) => {
+    await ipcRenderer.invoke("clipboard:copy", text, secret);
   },
 };
 

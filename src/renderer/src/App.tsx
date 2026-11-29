@@ -7,6 +7,7 @@ import { AccountForm } from "@/components/AccountForm";
 import { AccountList } from "@/components/AccountList";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { longDate, shortAge } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { sortAccounts, type SortKey } from "../../shared/sort.ts";
 import type { Account, AccountInput, Result } from "../../shared/types.ts";
@@ -29,6 +30,17 @@ const EMPTY_INPUT: AccountInput = {
 
 type Progress = { id: string; index: number; total: number };
 
+const LAST_UPDATE_ALL_KEY = "vault:last-update-all";
+
+/** Renders again every 30 seconds, so the shown ages stay right. */
+const useTick = () => {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((tick) => tick + 1), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+};
+
 export function App() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -39,6 +51,11 @@ export function App() {
   const [errors, setErrors] = useState<string[]>([]);
   // Kept apart from `errors`, so other actions do not hide a failed update.
   const [updateErrors, setUpdateErrors] = useState<string[]>([]);
+
+  const [lastUpdateAll, setLastUpdateAll] = useState(() =>
+    localStorage.getItem(LAST_UPDATE_ALL_KEY),
+  );
+  useTick();
 
   useEffect(() => {
     void window.vault.list().then((result) => {
@@ -83,22 +100,39 @@ export function App() {
     return true;
   };
 
-  /** One account at a time, because of the hubris.gg and Riot API limits. */
+  /**
+   * One account at a time, because of the hubris.gg and Riot API limits.
+   * True when something was updated and no rate limit stopped the run early.
+   */
   const update = async (targets: Account[]) => {
     setUpdateErrors([]);
     const failed: string[] = [];
+    let updated = 0;
+    let stopped = false;
     for (const [index, account] of targets.entries()) {
       setProgress({ id: account.id, index: index + 1, total: targets.length });
       const result = await window.vault.refresh(account.id);
       if (result.ok) {
         put(result.value);
+        updated += 1;
         continue;
       }
       failed.push(`${account.riotId}: ${result.error}`);
       setUpdateErrors([...failed]);
-      if (result.rateLimited) break;
+      if (result.rateLimited) {
+        stopped = true;
+        break;
+      }
     }
     setProgress(null);
+    return updated > 0 && !stopped;
+  };
+
+  const updateAll = async (targets: Account[]) => {
+    if (!(await update(targets))) return;
+    const now = new Date().toISOString();
+    localStorage.setItem(LAST_UPDATE_ALL_KEY, now);
+    setLastUpdateAll(now);
   };
 
   const withRiotId = sorted.filter((account) => account.riotId);
@@ -126,9 +160,13 @@ export function App() {
             variant="outline"
             className="flex-1 text-xs"
             disabled={progress !== null || withRiotId.length === 0}
-            onClick={() => void update(withRiotId)}
+            onClick={() => void updateAll(withRiotId)}
+            title={lastUpdateAll ? `Last updated all ${longDate(lastUpdateAll)}` : undefined}
           >
             <RefreshCw className={cn(progress && "animate-spin")} /> Update all
+            {!progress && lastUpdateAll && (
+              <span className="text-muted-foreground">{shortAge(lastUpdateAll)}</span>
+            )}
           </Button>
         </div>
         <div className="flex items-center gap-1 px-4 pb-1" role="group" aria-label="Sort by">

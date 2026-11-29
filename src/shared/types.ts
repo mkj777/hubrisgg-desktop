@@ -27,6 +27,19 @@ export type RankSnapshot = {
   current: boolean;
 };
 
+export type SeasonTier = {
+  tier: string;
+  division: string;
+  lp: number | null;
+};
+
+/** A past Solo/Duo season from op.gg. At least one of `end` and `peak` is set. */
+export type SeasonRank = {
+  season: string;
+  end: SeasonTier | null;
+  peak: SeasonTier | null;
+};
+
 export type Profile = {
   puuid: string;
   gameName: string;
@@ -36,6 +49,10 @@ export type Profile = {
   fetchedAt: string;
   solo: RankSnapshot | null;
   flex: RankSnapshot | null;
+  /** Only looked up without a current Solo/Duo rank. Missing in older vault files. */
+  lastSeason?: SeasonRank | null;
+  /** True when the last op.gg lookup failed. */
+  lastSeasonFailed?: boolean;
 };
 
 export type Account = AccountInput & {
@@ -53,5 +70,6 @@ export type VaultApi = {
   update(id: string, input: AccountInput): Promise<Result<Account>>;
   remove(id: string): Promise<Result<null>>;
   refresh(id: string): Promise<Result<Account>>;
-  copy(text: string): Promise<void>;
+  /** A secret is removed from the clipboard again after 30 seconds. */
+  copy(text: string, secret: boolean): Promise<void>;
 };

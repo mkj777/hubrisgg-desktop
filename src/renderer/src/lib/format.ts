@@ -1,4 +1,4 @@
-import type { RankSnapshot } from "../../../shared/types.ts";
+import type { SeasonTier } from "../../../shared/types.ts";
 import { formatRankLabel, isApexTier } from "./ranks.ts";
 
 /** Short age without "ago", as on the hubris.gg Update button: now, 12m, 3h, 5d. */
@@ -13,14 +13,14 @@ export const shortAge = (iso: string, now = Date.now()) => {
 export const longDate = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-const emblems = import.meta.glob<string>("../assets/rank-emblems/*.webp", {
+const emblems = import.meta.glob<string>("../assets/rank-emblems/*.png", {
   eager: true,
   import: "default",
 });
 
 export const rankEmblem = (tier: string) =>
-  emblems[`../assets/rank-emblems/${tier.toLowerCase()}.webp`] ?? null;
+  emblems[`../assets/rank-emblems/${tier.toLowerCase()}.png`] ?? null;
 
 /** "Gold II", apex tiers without the division. */
-export const rankTitle = (rank: RankSnapshot) =>
+export const rankTitle = (rank: Pick<SeasonTier, "tier" | "division">) =>
   formatRankLabel({ tier: rank.tier, rank: isApexTier(rank.tier) ? null : rank.division });

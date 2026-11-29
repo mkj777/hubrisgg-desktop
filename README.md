@@ -16,6 +16,10 @@ pnpm test
 pnpm dist       # Windows installer in dist/
 ```
 
+Copied passwords are removed from the clipboard after 30 seconds or when the app
+closes, unless something else was copied meanwhile. The Windows clipboard history
+(Win+V), if turned on, keeps its own copy.
+
 ## Where the data lives
 
 All accounts are in one JSON file, encrypted with Electron `safeStorage`:
@@ -38,7 +42,7 @@ Development and the installed app use the same folder.
 The app uses the public API at `api.hubris.gg` as it is. It needs no API key;
 the Riot key stays on the server.
 
-- Only region and Riot ID (or PUUID) are sent. Username, password, email, notes
+- Only region and Riot ID (or PUUID) are sent to hubris.gg. Username, password, email, notes
   and skins are never sent.
 - **Updating an account makes it public on hubris.gg:** the profile is stored,
   shows up in the search and, when ranked, in the sitemap and is submitted to
@@ -47,8 +51,25 @@ the Riot key stays on the server.
 - hubris.gg keeps no rank history. When a rank disappears, the vault keeps the
   last seen one. Before the first update it also reads the rank hubris.gg
   already has stored.
-- Sorting by rank uses Solo/Duo. A last seen rank counts with its value;
-  unranked accounts come last.
+- Sorting by rank uses Solo/Duo. Past ranks count like current ones; accounts
+  without any rank come last.
+
+## Last season from op.gg
+
+Without a current Solo/Duo rank, **Update** also reads the account's public
+op.gg page (only region and Riot ID are in the request). Neither hubris.gg nor
+Riot's API has past season ranks.
+
+- Shown is the newest past season with a rank, with its season label: the rank
+  from op.gg's season table, and the peak below it.
+- It comes before the last seen rank. If op.gg has nothing, the last seen rank
+  is shown.
+- If op.gg does not know the Riot ID (for example right after a rename), an
+  earlier result is kept.
+- This is scraping. It breaks when op.gg changes its page; the update still
+  works then and the app shows "Last season unavailable".
+
+## Other data
 
 The skin list comes from Riot's Data Dragon (`championFull.json`, without
 chromas). The skin art is loaded through the hubris.gg asset proxy.

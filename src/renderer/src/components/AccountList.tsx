@@ -6,7 +6,7 @@ import { useProfileIconUrl } from "@/lib/gameData";
 import { rankEmblem, rankTitle, shortAge } from "@/lib/format";
 import { getRankTone } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
-import { displayName } from "../../../shared/sort.ts";
+import { displayName, shownSoloRank } from "../../../shared/sort.ts";
 import type { Account } from "../../../shared/types.ts";
 
 export function ProfileIcon({ iconId, className }: { iconId?: number | null; className?: string }) {
@@ -33,8 +33,8 @@ function AccountRow({
   onSelect: () => void;
 }) {
   const { profile } = account;
-  const solo = profile?.solo ?? null;
-  const emblem = solo ? rankEmblem(solo.tier) : null;
+  const shown = shownSoloRank(profile);
+  const emblem = shown ? rankEmblem(shown.rank.tier) : null;
 
   return (
     <button
@@ -54,9 +54,9 @@ function AccountRow({
           {profile?.level != null && <span className="shrink-0 text-muted-foreground">Lv {profile.level}</span>}
           {busy ? (
             <span className="animate-pulse text-muted-foreground">Updating</span>
-          ) : solo ? (
-            <span className="truncate font-medium" style={{ color: getRankTone(solo) }}>
-              {rankTitle(solo)}
+          ) : shown ? (
+            <span className="truncate font-medium" style={{ color: getRankTone(shown.rank) }}>
+              {rankTitle(shown.rank)}
             </span>
           ) : (
             <span className="truncate text-[#7a7a7a]">
@@ -64,9 +64,11 @@ function AccountRow({
             </span>
           )}
         </span>
-        {!busy && solo && !solo.current && (
+        {!busy && shown && shown.kind !== "current" && (
           <span className="block text-[10px] text-[#7a7a7a]">
-            Last seen {shortAge(solo.seenAt)} ago
+            {shown.kind === "season"
+              ? `Season ${shown.season.season}`
+              : `Last seen ${shortAge(shown.rank.seenAt)} ago`}
           </span>
         )}
       </span>
@@ -74,7 +76,10 @@ function AccountRow({
         <img
           src={emblem}
           alt=""
-          className={cn("size-9 shrink-0 object-contain", !solo?.current && "opacity-40 grayscale")}
+          className={cn(
+            "size-9 shrink-0 object-contain",
+            shown?.kind !== "current" && "opacity-40 grayscale",
+          )}
         />
       )}
     </button>
