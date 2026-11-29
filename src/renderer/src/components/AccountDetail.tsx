@@ -19,42 +19,39 @@ import {
   type SeasonRank,
 } from "../../../shared/types.ts";
 
-function CopyButton({ value, label, secret }: { value: string; label: string; secret: boolean }) {
+/** A click anywhere on the row copies the value. */
+function Credential({ label, value, secret }: { label: string; value: string; secret?: boolean }) {
+  const [visible, setVisible] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1500);
     return () => clearTimeout(timer);
   }, [copied]);
+  const copyLabel = copied ? "Copied" : `Copy ${label.toLowerCase()}`;
 
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={copied ? "Copied" : `Copy ${label}`}
-      title={copied ? "Copied" : `Copy ${label}`}
-      onClick={async () => {
-        await window.vault.copy(value, secret);
-        setCopied(true);
-      }}
-    >
-      {copied ? <Check /> : <Copy />}
-    </Button>
-  );
-}
-
-function Credential({ label, value, secret }: { label: string; value: string; secret?: boolean }) {
-  const [visible, setVisible] = useState(false);
-  return (
-    <div className="flex h-10 items-center gap-2 px-3">
+    <div className="relative flex h-10 items-center gap-2 px-3 transition-colors hover:bg-foreground/[0.025]">
       <dt className="w-20 shrink-0 text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 flex-1 truncate text-sm font-semibold select-text">
+      <dd className="min-w-0 flex-1 truncate text-sm font-semibold">
         {secret && !visible ? "••••••••••" : value}
       </dd>
+      {/* Covers the whole row. Buttons cannot be nested, so the eye sits above it. */}
+      <button
+        type="button"
+        aria-label={copyLabel}
+        title={copyLabel}
+        className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        onClick={async () => {
+          await window.vault.copy(value, secret === true);
+          setCopied(true);
+        }}
+      />
       {secret && (
         <Button
           variant="ghost"
           size="icon-sm"
+          className="relative"
           aria-label={visible ? "Hide password" : "Show password"}
           title={visible ? "Hide password" : "Show password"}
           onClick={() => setVisible((current) => !current)}
@@ -62,7 +59,9 @@ function Credential({ label, value, secret }: { label: string; value: string; se
           {visible ? <EyeOff /> : <Eye />}
         </Button>
       )}
-      <CopyButton value={value} label={label.toLowerCase()} secret={secret === true} />
+      <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center">
+        {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+      </span>
     </div>
   );
 }
