@@ -35,7 +35,9 @@ function AccountRow({
 }) {
   const { profile } = account;
   const shown = shownSoloRank(profile);
-  const emblem = shown ? rankEmblem(shown.rank.tier) : null;
+  // The unranked emblem only once data is loaded; an unknown state stays empty.
+  const emblem = profile ? rankEmblem(shown?.rank.tier ?? "unranked") : null;
+  const pastRank = shown !== null && shown.kind !== "current";
   // A banned row turns pale and grey; only its "Banned" label keeps its colour.
   const pale = account.banned === true && "opacity-40 grayscale";
 
@@ -96,7 +98,7 @@ function AccountRow({
           alt=""
           className={cn(
             "size-9 shrink-0 object-contain",
-            (shown?.kind !== "current" || pale) && "opacity-40 grayscale",
+            (pastRank || pale) && "opacity-40 grayscale",
           )}
         />
       )}
