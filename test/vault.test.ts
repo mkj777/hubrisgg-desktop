@@ -69,6 +69,16 @@ describe("vault", () => {
     expect(edited.profile).not.toBeNull();
   });
 
+  it("stores the ban and keeps player data when it changes", async () => {
+    const vault = createVault(path, codec);
+    const created = await vault.create(input);
+    expect(created.banned).toBe(false);
+    const loaded = await vault.setProfile(created, profile);
+    const banned = await vault.update(loaded.id, { ...loaded, banned: true });
+    expect(banned.profile).toEqual(profile);
+    expect((await createVault(path, codec).list())[0].banned).toBe(true);
+  });
+
   it("keeps the previous version as .bak", async () => {
     const vault = createVault(path, codec);
     await vault.create(input);

@@ -20,9 +20,34 @@ const account = (name: string, level: number | null, solo: RankSnapshot | null =
 const names = (accounts: Account[]) => accounts.map((item) => item.id);
 
 describe("sortAccounts", () => {
+  const ids = (list: Account[], key: "rank" | "level" | "name", direction: "asc" | "desc") =>
+    names(sortAccounts(list, key, direction));
+
+  it("turns around, but keeps accounts without a value last", () => {
+    const list = [
+      account("none", null),
+      account("gold", 30, rank("GOLD", "I", 0)),
+      account("iron", 400, rank("IRON", "IV", 0)),
+      account("unranked", 100),
+    ];
+    expect(ids(list, "rank", "asc")).toEqual(["iron", "gold", "unranked", "none"]);
+    expect(ids(list, "rank", "desc")).toEqual(["gold", "iron", "unranked", "none"]);
+    expect(ids(list, "level", "asc")).toEqual(["gold", "unranked", "iron", "none"]);
+    expect(ids(list, "name", "desc")).toEqual(["unranked", "none", "iron", "gold"]);
+  });
+
+  it.each([
+    ["rank", "desc"], ["rank", "asc"], ["level", "desc"],
+    ["level", "asc"], ["name", "asc"], ["name", "desc"],
+  ] as const)("keeps banned accounts last for %s %s", (key, direction) => {
+    const banned = { ...account("m-banned", 999, rank("CHALLENGER", "I", 999)), banned: true };
+    const list = [banned, account("none", null), account("z", 1, rank("IRON", "IV", 0))];
+    expect(ids(list, key, direction).at(-1)).toBe("m-banned");
+  });
+
   it("sorts by level, highest first, accounts without data last", () => {
     const list = [account("none", null), account("low", 30), account("high", 400)];
-    expect(names(sortAccounts(list, "level"))).toEqual(["high", "low", "none"]);
+    expect(names(sortAccounts(list, "level", "desc"))).toEqual(["high", "low", "none"]);
   });
 
   it("orders tier before division before LP, and Master+ by LP within a tier", () => {
@@ -35,7 +60,7 @@ describe("sortAccounts", () => {
       account("gm", 1, rank("GRANDMASTER", "I", 500)),
       account("unranked", 999),
     ];
-    expect(names(sortAccounts(list, "rank"))).toEqual([
+    expect(names(sortAccounts(list, "rank", "desc"))).toEqual([
       "gm", "master", "plat", "goldIlp", "goldI", "goldIV", "unranked",
     ]);
   });
@@ -45,12 +70,12 @@ describe("sortAccounts", () => {
       account("silver", 1, rank("SILVER", "I", 0)),
       account("oldGold", 1, rank("GOLD", "IV", 0, false)),
     ];
-    expect(names(sortAccounts(list, "rank"))).toEqual(["oldGold", "silver"]);
+    expect(names(sortAccounts(list, "rank", "desc"))).toEqual(["oldGold", "silver"]);
   });
 
   it("does not change the input", () => {
     const list = [account("a", 1), account("b", 2)];
-    sortAccounts(list, "level");
+    sortAccounts(list, "level", "desc");
     expect(names(list)).toEqual(["a", "b"]);
   });
 });

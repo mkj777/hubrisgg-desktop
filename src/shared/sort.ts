@@ -6,7 +6,15 @@ export const TIERS = [
 ];
 const DIVISIONS = ["V", "IV", "III", "II", "I"];
 
-export type SortKey = "level" | "rank" | "name";
+export type SortKey = "rank" | "level" | "name";
+export type SortDirection = "asc" | "desc";
+
+/** The direction a sort starts with: best rank, highest level, names from A. */
+export const DEFAULT_DIRECTION: Record<SortKey, SortDirection> = {
+  rank: "desc",
+  level: "desc",
+  name: "asc",
+};
 
 export type ShownRank =
   | { kind: "current" | "lastSeen"; rank: RankSnapshot }
@@ -38,22 +46,34 @@ export const displayName = (account: Account) =>
     ? `${account.profile.gameName}#${account.profile.tagLine}`
     : account.riotId || account.username;
 
+type Compare = (a: Account, b: Account) => number;
+
+/** Compares by a value where -1 means "none". Those stay last in both directions. */
+const byValue =
+  (value: (account: Account) => number, direction: SortDirection): Compare =>
+  (a, b) => {
+    const first = value(a);
+    const second = value(b);
+    if (first < 0 || second < 0) return Number(first < 0) - Number(second < 0);
+    return direction === "asc" ? first - second : second - first;
+  };
+
 const level = (account: Account) => account.profile?.level ?? -1;
-
-const byName = (a: Account, b: Account) => displayName(a).localeCompare(displayName(b));
-const byLevel = (a: Account, b: Account) => level(b) - level(a);
 const score = (account: Account) => rankScore(shownSoloRank(account.profile)?.rank);
-const byRank = (a: Account, b: Account) => score(b) - score(a);
-
-const COMPARE: Record<SortKey, (a: Account, b: Account) => number> = {
-  level: (a, b) => byLevel(a, b) || byRank(a, b) || byName(a, b),
-  rank: (a, b) => byRank(a, b) || byLevel(a, b) || byName(a, b),
-  name: byName,
-};
+const byName: Compare = (a, b) => displayName(a).localeCompare(displayName(b));
+const bannedLast: Compare = (a, b) => Number(a.banned === true) - Number(b.banned === true);
 
 /**
- * Level and rank sort descending, so accounts without data end up last.
+ * Banned accounts always come last, and so do accounts without the sorted value.
  * Rank means Solo/Duo; past ranks count like current ones.
  */
-export const sortAccounts = (accounts: Account[], key: SortKey) =>
-  [...accounts].sort(COMPARE[key]);
+export const sortAccounts = (accounts: Account[], key: SortKey, direction: SortDirection) => {
+  const byRank = byValue(score, direction);
+  const byLevel = byValue(level, direction);
+  const compare: Record<SortKey, Compare> = {
+    rank: (a, b) => byRank(a, b) || byLevel(a, b) || byName(a, b),
+    level: (a, b) => byLevel(a, b) || byRank(a, b) || byName(a, b),
+    name: (a, b) => (direction === "asc" ? byName(a, b) : byName(b, a)),
+  };
+  return [...accounts].sort((a, b) => bannedLast(a, b) || compare[key](a, b));
+};

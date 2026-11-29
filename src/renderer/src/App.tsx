@@ -1,20 +1,22 @@
-import { useEffect, useState } from "react";
-import { Plus, RefreshCw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Plus, RefreshCw, X } from "lucide-react";
 
 import logo from "@/assets/logo.svg";
 import { AccountDetail } from "@/components/AccountDetail";
 import { AccountForm } from "@/components/AccountForm";
 import { AccountList } from "@/components/AccountList";
+import { Notices, type Notice } from "@/components/Notices";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { longDate, shortAge } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { sortAccounts, type SortKey } from "../../shared/sort.ts";
-import type { Account, AccountInput, Result } from "../../shared/types.ts";
+import { groupAccounts } from "../../shared/groups.ts";
+import { DEFAULT_DIRECTION, sortAccounts, type SortKey } from "../../shared/sort.ts";
+import { hasPlayerData, type Account, type AccountInput, type Result } from "../../shared/types.ts";
 
 const SORTS: { key: SortKey; label: string }[] = [
-  { key: "level", label: "Level" },
   { key: "rank", label: "Rank" },
+  { key: "level", label: "Level" },
   { key: "name", label: "Name" },
 ];
 
@@ -26,6 +28,7 @@ const EMPTY_INPUT: AccountInput = {
   email: "",
   notes: "",
   skinIds: [],
+  banned: false,
 };
 
 type Progress = { id: string; index: number; total: number };
@@ -46,7 +49,11 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<"view" | "create" | "edit">("view");
-  const [sort, setSort] = useState<SortKey>("level");
+  const [sort, setSort] = useState({ key: "rank" as SortKey, direction: DEFAULT_DIRECTION.rank });
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const noticeId = useRef(0);
+  // The update that runs last. New ones wait for it, so only one runs at a time.
+  const updateQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [progress, setProgress] = useState<Progress | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   // Kept apart from `errors`, so other actions do not hide a failed update.
@@ -62,7 +69,8 @@ export function App() {
       if (!result.ok) return setLoadError(result.error);
       setAccounts(result.value);
       // Pin the selection, so an update or a new sort order never swaps the shown account.
-      setSelectedId(sortAccounts(result.value, "level")[0]?.id ?? null);
+      const sortedAtStart = sortAccounts(result.value, "rank", DEFAULT_DIRECTION.rank);
+      setSelectedId(groupAccounts(sortedAtStart)[0]?.accounts[0]?.id ?? null);
     });
   }, []);
 
@@ -78,7 +86,9 @@ export function App() {
   }
   if (!accounts) return null;
 
-  const sorted = sortAccounts(accounts, sort);
+  const groups = groupAccounts(sortAccounts(accounts, sort.key, sort.direction));
+  // The order on screen, which "Update all" and the selection follow.
+  const sorted = groups.flatMap((group) => group.accounts);
   const selected = accounts.find((account) => account.id === selectedId) ?? null;
 
   const put = (next: Account) =>
@@ -100,11 +110,40 @@ export function App() {
     return true;
   };
 
+  const enqueue = <T,>(task: () => Promise<T>) => {
+    const result = updateQueue.current.then(task);
+    updateQueue.current = result.catch(() => {});
+    return result;
+  };
+
+  /** The account as stored now, if there is still something to load for it. */
+  const loadable = async (id: string) => {
+    const result = await window.vault.list();
+    const account = result.ok ? result.value.find((item) => item.id === id) : undefined;
+    return account?.riotId && hasPlayerData(account.region) ? account : undefined;
+  };
+
+  /** A new account is loaded right away. Problems pop up as a notice. */
+  const loadNew = ({ id }: Account) =>
+    enqueue(async () => {
+      // It may have been deleted or changed while waiting for its turn.
+      if (!(await loadable(id))) return;
+      setProgress({ id, index: 1, total: 1 });
+      const result = await window.vault.refresh(id);
+      setProgress(null);
+      if (result.ok) return put(result.value);
+      const account = await loadable(id);
+      if (!account) return;
+      noticeId.current += 1;
+      const notice = { id: noticeId.current, title: account.riotId, message: result.error };
+      setNotices((current) => [...current, notice]);
+    });
+
   /**
    * One account at a time, because of the hubris.gg and Riot API limits.
    * True when something was updated and no rate limit stopped the run early.
    */
-  const update = async (targets: Account[]) => {
+  const runUpdate = async (targets: Account[]) => {
     setUpdateErrors([]);
     const failed: string[] = [];
     let updated = 0;
@@ -127,6 +166,7 @@ export function App() {
     setProgress(null);
     return updated > 0 && !stopped;
   };
+  const update = (targets: Account[]) => enqueue(() => runUpdate(targets));
 
   const updateAll = async (targets: Account[]) => {
     if (!(await update(targets))) return;
@@ -135,7 +175,9 @@ export function App() {
     setLastUpdateAll(now);
   };
 
-  const withRiotId = sorted.filter((account) => account.riotId);
+  const updatable = sorted.filter(
+    (account) => account.riotId && hasPlayerData(account.region),
+  );
   const shownErrors = [...errors, ...updateErrors];
 
   return (
@@ -159,8 +201,8 @@ export function App() {
           <Button
             variant="outline"
             className="flex-1 text-xs"
-            disabled={progress !== null || withRiotId.length === 0}
-            onClick={() => void updateAll(withRiotId)}
+            disabled={progress !== null || updatable.length === 0}
+            onClick={() => void updateAll(updatable)}
             title={lastUpdateAll ? `Last updated all ${longDate(lastUpdateAll)}` : undefined}
           >
             <RefreshCw className={cn(progress && "animate-spin")} /> Update all
@@ -170,23 +212,43 @@ export function App() {
           </Button>
         </div>
         <div className="flex items-center gap-1 px-4 pb-1" role="group" aria-label="Sort by">
-          {SORTS.map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={sort === key}
-              onClick={() => setSort(key)}
-              className={cn(
-                "rounded-md px-3 py-1 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                sort === key ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
+          {SORTS.map(({ key, label }) => {
+            const active = sort.key === key;
+            const Arrow = sort.direction === "asc" ? ArrowUp : ArrowDown;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={active}
+                aria-label={
+                  active
+                    ? `${label}, ${sort.direction === "asc" ? "ascending" : "descending"}`
+                    : label
+                }
+                // A second click on the active sort turns it around.
+                onClick={() =>
+                  setSort({
+                    key,
+                    direction: !active
+                      ? DEFAULT_DIRECTION[key]
+                      : sort.direction === "asc"
+                        ? "desc"
+                        : "asc",
+                  })
+                }
+                className={cn(
+                  "flex items-center gap-1 rounded-md px-3 py-1 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  active ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {label}
+                {active && <Arrow className="size-3.5" aria-hidden="true" />}
+              </button>
+            );
+          })}
         </div>
         <AccountList
-          accounts={sorted}
+          groups={groups}
           selectedId={mode === "create" ? null : (selected?.id ?? null)}
           busyId={progress?.id ?? null}
           onSelect={(id) => {
@@ -237,6 +299,7 @@ export function App() {
                   if (!apply(result) || !result.ok) return false;
                   setSelectedId(result.value.id);
                   setMode("view");
+                  void loadNew(result.value);
                   return true;
                 }}
               />
@@ -293,6 +356,10 @@ export function App() {
           </div>
         </ScrollArea>
       </main>
+      <Notices
+        notices={notices}
+        onDismiss={(id) => setNotices((current) => current.filter((item) => item.id !== id))}
+      />
     </div>
   );
 }

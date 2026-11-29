@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -155,6 +156,16 @@ export function AccountForm({
           className="w-full resize-y rounded-lg border border-input bg-input/30 px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         />
       </Field>
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id="banned"
+          checked={input.banned === true}
+          onCheckedChange={(checked) => set("banned", checked === true)}
+        />
+        <label htmlFor="banned" className="text-sm">
+          Banned
+        </label>
+      </div>
       <div className="flex gap-2">
         <Button type="submit" disabled={saving}>
           Save

@@ -173,6 +173,7 @@ describe("shown Solo/Duo rank", () => {
         account("diamond-last-season", profile({ lastSeason: season })),
       ],
       "rank",
+      "desc",
     );
     expect(sorted.map((item) => item.id)).toEqual(["diamond-last-season", "platinum-now"]);
   });

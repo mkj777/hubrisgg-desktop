@@ -47,12 +47,20 @@ the Riot key stays on the server.
 - **Updating an account makes it public on hubris.gg:** the profile is stored,
   shows up in the search and, when ranked, in the sitemap and is submitted to
   search engines.
-- Data is loaded only with **Update** and **Update all**, one account at a time.
+- Data is loaded with **Update** and **Update all**, and once right after adding
+  an account with a Riot ID. One account at a time. If that first load fails, for
+  example because the Riot ID does not exist, a notice pops up and the account
+  stays saved.
 - hubris.gg keeps no rank history. When a rank disappears, the vault keeps the
   last seen one. Before the first update it also reads the rank hubris.gg
   already has stored.
-- Sorting by rank uses Solo/Duo. Past ranks count like current ones; accounts
-  without any rank come last.
+- The list is grouped by region, in the order of the region dropdown, with all
+  banned accounts in one group at the bottom. Sorting happens inside the groups.
+- PBE accounts (`PBE1`) can be stored, but have no player data: hubris.gg
+  rejects the region and op.gg has no PBE pages. Nothing is sent for them.
+- The list is sorted by rank at first; rank, level and name can each be turned
+  around. Rank means Solo/Duo, and past ranks count like current ones. Accounts
+  without the sorted value stay last in both directions.
 
 ## Last season from op.gg
 

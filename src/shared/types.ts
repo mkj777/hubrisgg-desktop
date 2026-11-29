@@ -1,10 +1,13 @@
 export const REGIONS = [
   "euw1", "eun1", "na1", "kr", "br1", "la1", "la2", "oc1", "jp1",
-  "tr1", "ru", "me1", "ph2", "sg2", "th2", "tw2", "vn2",
+  "tr1", "ru", "me1", "ph2", "sg2", "th2", "tw2", "vn2", "pbe1",
 ] as const;
 export type Region = (typeof REGIONS)[number];
 
-/** Fields the user types in. Riot ID, email, notes and skins are optional. */
+/** hubris.gg and op.gg do not know the PBE, so nothing is looked up for it. */
+export const hasPlayerData = (region: Region) => region !== "pbe1";
+
+/** Fields the user sets. Riot ID, email, notes, skins and the ban are optional. */
 export type AccountInput = {
   username: string;
   password: string;
@@ -13,6 +16,8 @@ export type AccountInput = {
   email: string;
   notes: string;
   skinIds: string[];
+  /** Missing in older vault files, which counts as not banned. */
+  banned?: boolean;
 };
 
 export type RankSnapshot = {

@@ -32,6 +32,7 @@ export const cleanInput = (input: AccountInput): AccountInput => {
     email: text(input.email).trim(),
     notes: text(input.notes),
     skinIds: [...new Set(skinIds)],
+    banned: input.banned === true,
   };
 };
 

@@ -6,8 +6,9 @@ import { useProfileIconUrl } from "@/lib/gameData";
 import { rankEmblem, rankTitle, shortAge } from "@/lib/format";
 import { getRankTone } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
+import type { AccountGroup } from "../../../shared/groups.ts";
 import { displayName, shownSoloRank } from "../../../shared/sort.ts";
-import type { Account } from "../../../shared/types.ts";
+import { hasPlayerData, type Account } from "../../../shared/types.ts";
 
 export function ProfileIcon({ iconId, className }: { iconId?: number | null; className?: string }) {
   const url = useProfileIconUrl(iconId);
@@ -35,6 +36,8 @@ function AccountRow({
   const { profile } = account;
   const shown = shownSoloRank(profile);
   const emblem = shown ? rankEmblem(shown.rank.tier) : null;
+  // A banned row turns pale and grey; only its "Banned" label keeps its colour.
+  const pale = account.banned === true && "opacity-40 grayscale";
 
   return (
     <button
@@ -46,10 +49,14 @@ function AccountRow({
         selected ? "bg-secondary" : "hover:bg-foreground/[0.025]",
       )}
     >
-      <ProfileIcon iconId={profile?.iconId} className="size-10" />
+      <ProfileIcon iconId={profile?.iconId} className={cn("size-10", pale)} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold">{displayName(account)}</span>
-        <span className="flex items-center gap-1.5 text-xs whitespace-nowrap tabular-nums">
+        <span className={cn("block truncate text-sm font-semibold", pale)}>
+          {displayName(account)}
+        </span>
+        <span
+          className={cn("flex items-center gap-1.5 text-xs whitespace-nowrap tabular-nums", pale)}
+        >
           <span className="shrink-0 text-muted-foreground">{account.region.toUpperCase()}</span>
           {profile?.level != null && <span className="shrink-0 text-muted-foreground">Lv {profile.level}</span>}
           {busy ? (
@@ -60,15 +67,26 @@ function AccountRow({
             </span>
           ) : (
             <span className="truncate text-[#7a7a7a]">
-              {profile ? "Unranked" : account.riotId ? "Rank unavailable" : "No Riot ID"}
+              {profile
+                ? "Unranked"
+                : !hasPlayerData(account.region)
+                  ? "No player data"
+                  : account.riotId
+                    ? "Rank unavailable"
+                    : "No Riot ID"}
             </span>
           )}
         </span>
-        {!busy && shown && shown.kind !== "current" && (
-          <span className="block text-[10px] text-[#7a7a7a]">
-            {shown.kind === "season"
-              ? `Season ${shown.season.season}`
-              : `Last seen ${shortAge(shown.rank.seenAt)} ago`}
+        {(account.banned || (!busy && shown && shown.kind !== "current")) && (
+          <span className="flex gap-1.5 text-[10px]">
+            {account.banned && <span className="font-semibold text-destructive">Banned</span>}
+            {!busy && shown && shown.kind !== "current" && (
+              <span className={cn("text-[#7a7a7a]", pale)}>
+                {shown.kind === "season"
+                  ? `Season ${shown.season.season}`
+                  : `Last seen ${shortAge(shown.rank.seenAt)} ago`}
+              </span>
+            )}
           </span>
         )}
       </span>
@@ -78,7 +96,7 @@ function AccountRow({
           alt=""
           className={cn(
             "size-9 shrink-0 object-contain",
-            shown?.kind !== "current" && "opacity-40 grayscale",
+            (shown?.kind !== "current" || pale) && "opacity-40 grayscale",
           )}
         />
       )}
@@ -87,30 +105,44 @@ function AccountRow({
 }
 
 export function AccountList({
-  accounts,
+  groups,
   selectedId,
   busyId,
   onSelect,
 }: {
-  accounts: Account[];
+  groups: AccountGroup[];
   selectedId: string | null;
   busyId: string | null;
   onSelect: (id: string) => void;
 }) {
   return (
     <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block">
-      <ul className="flex flex-col gap-1 p-2">
-        {accounts.map((account) => (
-          <li key={account.id}>
-            <AccountRow
-              account={account}
-              selected={account.id === selectedId}
-              busy={account.id === busyId}
-              onSelect={() => onSelect(account.id)}
-            />
-          </li>
+      <div className="flex flex-col gap-2 p-2">
+        {groups.map((group) => (
+          <section key={group.key} aria-labelledby={`group-${group.key}`}>
+            {/* The group label of the hubris.gg design system, with a divider line. */}
+            <h2
+              id={`group-${group.key}`}
+              className="flex items-center gap-2 px-2 py-1 text-[10px] font-semibold tracking-widest text-muted-foreground/60 uppercase"
+            >
+              {group.label}
+              <span aria-hidden="true" className="h-px flex-1 bg-border" />
+            </h2>
+            <ul className="flex flex-col gap-1">
+              {group.accounts.map((account) => (
+                <li key={account.id}>
+                  <AccountRow
+                    account={account}
+                    selected={account.id === selectedId}
+                    busy={account.id === busyId}
+                    onSelect={() => onSelect(account.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
     </ScrollArea>
   );
 }

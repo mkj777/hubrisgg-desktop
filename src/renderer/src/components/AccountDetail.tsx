@@ -12,7 +12,12 @@ import { getRankTone } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
 import { parseRiotId } from "../../../shared/riotId.ts";
 import { displayName, shownSoloRank, type ShownRank } from "../../../shared/sort.ts";
-import type { Account, RankSnapshot, SeasonRank } from "../../../shared/types.ts";
+import {
+  hasPlayerData,
+  type Account,
+  type RankSnapshot,
+  type SeasonRank,
+} from "../../../shared/types.ts";
 
 function CopyButton({ value, label, secret }: { value: string; label: string; secret: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -233,7 +238,7 @@ export function AccountDetail({
           )}
         </div>
         <div className="flex gap-2">
-          {riotId && (
+          {riotId && hasPlayerData(account.region) && (
             <Button
               variant="outline"
               disabled={busy}

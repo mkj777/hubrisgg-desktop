@@ -10,7 +10,7 @@ import type { Fetch } from "./hubris.ts";
  */
 const TIMEOUT_MS = 20_000;
 
-const OPGG_REGIONS: Record<Region, string> = {
+const OPGG_REGIONS: Record<Exclude<Region, "pbe1">, string> = {
   euw1: "euw", eun1: "eune", na1: "na", kr: "kr", br1: "br", la1: "lan", la2: "las",
   oc1: "oce", jp1: "jp", tr1: "tr", ru: "ru", me1: "me", ph2: "ph", sg2: "sg",
   th2: "th", tw2: "tw", vn2: "vn",
@@ -74,6 +74,7 @@ export const fetchLastSeason = async (
 ): Promise<SeasonRank | null | undefined> => {
   const id = parseRiotId(riotId);
   if (!id) return null;
+  if (region === "pbe1") return undefined;
   const response = await fetch(
     `https://op.gg/lol/summoners/${OPGG_REGIONS[region]}/${encodeURIComponent(id.name)}-${encodeURIComponent(id.tag)}`,
     { headers: { "Accept-Language": "en-US,en" }, signal: AbortSignal.timeout(TIMEOUT_MS) },
