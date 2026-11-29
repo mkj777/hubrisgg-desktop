@@ -11,6 +11,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { longDate, shortAge } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { groupAccounts } from "../../shared/groups.ts";
+import { lookupKey } from "../../shared/riotId.ts";
 import { DEFAULT_DIRECTION, sortAccounts, type SortKey } from "../../shared/sort.ts";
 import { hasPlayerData, type Account, type AccountInput, type Result } from "../../shared/types.ts";
 
@@ -123,16 +124,27 @@ export function App() {
     return account?.riotId && hasPlayerData(account.region) ? account : undefined;
   };
 
-  /** A new account is loaded right away. Problems pop up as a notice. */
-  const loadNew = ({ id }: Account) =>
+  /** Whether the account still points to the same player as when its load began. */
+  const unchanged = async (before: Account) => {
+    const account = await loadable(before.id);
+    return account && lookupKey(account) === lookupKey(before) ? account : undefined;
+  };
+
+  /**
+   * A new account, or one with a changed Riot ID or region, is loaded right away.
+   * Problems pop up as a notice.
+   */
+  const loadNow = (saved: Account) =>
     enqueue(async () => {
-      // It may have been deleted or changed while waiting for its turn.
-      if (!(await loadable(id))) return;
+      const { id } = saved;
+      // After a delete or another change while waiting, there is nothing to do:
+      // a change queues its own load.
+      if (!(await unchanged(saved))) return;
       setProgress({ id, index: 1, total: 1 });
       const result = await window.vault.refresh(id);
       setProgress(null);
       if (result.ok) return put(result.value);
-      const account = await loadable(id);
+      const account = await unchanged(saved);
       if (!account) return;
       noticeId.current += 1;
       const notice = { id: noticeId.current, title: account.riotId, message: result.error };
@@ -156,6 +168,9 @@ export function App() {
         updated += 1;
         continue;
       }
+      // An error for a Riot ID that was edited meanwhile no longer applies.
+      const outdated = !result.rateLimited && !(await unchanged(account));
+      if (outdated) continue;
       failed.push(`${account.riotId}: ${result.error}`);
       setUpdateErrors([...failed]);
       if (result.rateLimited) {
@@ -299,7 +314,7 @@ export function App() {
                   if (!apply(result) || !result.ok) return false;
                   setSelectedId(result.value.id);
                   setMode("view");
-                  void loadNew(result.value);
+                  void loadNow(result.value);
                   return true;
                 }}
               />
@@ -321,11 +336,11 @@ export function App() {
                       ([key, value]) => value !== opened[key as keyof AccountInput],
                     ),
                   );
-                  const saved = apply(
-                    await window.vault.update(selected.id, { ...selected, ...edited }),
-                  );
-                  if (saved) setMode("view");
-                  return saved;
+                  const result = await window.vault.update(selected.id, { ...selected, ...edited });
+                  if (!apply(result) || !result.ok) return false;
+                  setMode("view");
+                  if (lookupKey(result.value) !== lookupKey(selected)) void loadNow(result.value);
+                  return true;
                 }}
               />
             ) : (

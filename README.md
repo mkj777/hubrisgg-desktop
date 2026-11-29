@@ -48,7 +48,8 @@ the Riot key stays on the server.
   shows up in the search and, when ranked, in the sitemap and is submitted to
   search engines.
 - Data is loaded with **Update** and **Update all**, and once right after adding
-  an account with a Riot ID. One account at a time. If that first load fails, for
+  an account with a Riot ID or changing its Riot ID or region. A change drops the
+  old player data. One account is loaded at a time. If such a load fails, for
   example because the Riot ID does not exist, a notice pops up and the account
   stays saved.
 - hubris.gg keeps no rank history. When a rank disappears, the vault keeps the
