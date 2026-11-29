@@ -1,0 +1,100 @@
+import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, shell } from "electron";
+import { join } from "node:path";
+import type { AccountInput, Result } from "../shared/types.ts";
+import { fetchProfile, RateLimitError } from "./hubris.ts";
+import { createVault } from "./vault.ts";
+
+const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+const indexFile = join(import.meta.dirname, "../renderer/index.html");
+
+const ensureEncryption = async () => {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+    throw new Error("Windows encryption is not available, so the vault stays closed.");
+  }
+};
+
+const registerIpc = () => {
+  const vault = createVault(join(app.getPath("userData"), "vault.bin"), {
+    encrypt: async (text) => {
+      await ensureEncryption();
+      return safeStorage.encryptStringAsync(text);
+    },
+    decrypt: async (data) => {
+      await ensureEncryption();
+      return (await safeStorage.decryptStringAsync(data)).result;
+    },
+  });
+
+  const handle = <A extends unknown[]>(channel: string, task: (...args: A) => Promise<unknown>) => {
+    ipcMain.handle(channel, async (event, ...args): Promise<Result<unknown>> => {
+      try {
+        // Only the app's own top frame; the window cannot navigate anywhere else.
+        if (event.senderFrame !== event.sender.mainFrame) throw new Error("Blocked request.");
+        return { ok: true, value: await task(...(args as A)) };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+          rateLimited: error instanceof RateLimitError,
+        };
+      }
+    });
+  };
+
+  handle("vault:list", () => vault.list());
+  handle("vault:create", (input: AccountInput) => vault.create(input));
+  handle("vault:update", (id: string, input: AccountInput) => vault.update(id, input));
+  handle("vault:remove", (id: string) => vault.remove(id));
+  handle("vault:refresh", async (id: string) => {
+    const account = await vault.get(id);
+    const profile = await fetchProfile((url, init) => net.fetch(url, init), account);
+    return vault.setProfile(account, profile);
+  });
+  handle("clipboard:copy", async (text: string) => clipboard.writeText(String(text)));
+};
+
+const createWindow = () => {
+  const window = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    minWidth: 900,
+    minHeight: 600,
+    title: "hubris.gg Vault",
+    backgroundColor: "#1b1b1b",
+    autoHideMenuBar: true,
+    // The app draws its own top bar. Windows only adds its window buttons on
+    // top of it, which keeps snap layouts working.
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#1b1b1b", symbolColor: "#a1a1a1", height: 48 },
+    webPreferences: {
+      preload: join(import.meta.dirname, "../preload/index.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  if (app.isPackaged) window.removeMenu();
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://hubris.gg/")) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  if (devUrl) void window.loadURL(devUrl);
+  else void window.loadFile(indexFile);
+};
+
+// A second instance would write the same vault file, so focus the first one instead.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const [window] = BrowserWindow.getAllWindows();
+    if (window?.isMinimized()) window.restore();
+    window?.focus();
+  });
+  void app.whenReady().then(() => {
+    registerIpc();
+    createWindow();
+  });
+  app.on("window-all-closed", () => app.quit());
+}
