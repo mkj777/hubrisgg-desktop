@@ -59,9 +59,10 @@ the Riot key stays on the server.
   banned accounts in one group at the bottom. Sorting happens inside the groups.
 - PBE accounts (`PBE1`) can be stored, but have no player data: hubris.gg
   rejects the region and op.gg has no PBE pages. Nothing is sent for them.
-- The list is sorted by rank at first; rank, level and name can each be turned
-  around. Rank means Solo/Duo, and past ranks count like current ones. Accounts
-  without the sorted value stay last in both directions.
+- The list is sorted by rank at first; rank, level, name and the time an account
+  was added (newest first) can each be turned around. Rank means Solo/Duo, and
+  past ranks count like current ones. Accounts without the sorted value stay last
+  in both directions.
 
 ## Last season from op.gg
 

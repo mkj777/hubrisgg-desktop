@@ -6,14 +6,15 @@ export const TIERS = [
 ];
 const DIVISIONS = ["V", "IV", "III", "II", "I"];
 
-export type SortKey = "rank" | "level" | "name";
+export type SortKey = "rank" | "level" | "name" | "added";
 export type SortDirection = "asc" | "desc";
 
-/** The direction a sort starts with: best rank, highest level, names from A. */
+/** The direction a sort starts with: best rank, highest level, names from A, newest first. */
 export const DEFAULT_DIRECTION: Record<SortKey, SortDirection> = {
   rank: "desc",
   level: "desc",
   name: "asc",
+  added: "desc",
 };
 
 export type ShownRank =
@@ -65,15 +66,18 @@ const bannedLast: Compare = (a, b) => Number(a.banned === true) - Number(b.banne
 
 /**
  * Banned accounts always come last, and so do accounts without the sorted value.
- * Rank means Solo/Duo; past ranks count like current ones.
+ * Rank means Solo/Duo; past ranks count like current ones. `accounts` must be in
+ * the order the vault stores them, which is the order they were added in.
  */
 export const sortAccounts = (accounts: Account[], key: SortKey, direction: SortDirection) => {
   const byRank = byValue(score, direction);
   const byLevel = byValue(level, direction);
+  const position = new Map(accounts.map((account, index) => [account.id, index]));
   const compare: Record<SortKey, Compare> = {
     rank: (a, b) => byRank(a, b) || byLevel(a, b) || byName(a, b),
     level: (a, b) => byLevel(a, b) || byRank(a, b) || byName(a, b),
     name: (a, b) => (direction === "asc" ? byName(a, b) : byName(b, a)),
+    added: byValue((account) => position.get(account.id)!, direction),
   };
   return [...accounts].sort((a, b) => bannedLast(a, b) || compare[key](a, b));
 };

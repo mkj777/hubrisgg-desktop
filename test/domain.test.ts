@@ -45,6 +45,17 @@ describe("sortAccounts", () => {
     expect(ids(list, key, direction).at(-1)).toBe("m-banned");
   });
 
+  it("sorts by when an account was added, from the order of the input", () => {
+    const list = [
+      account("old", 500),
+      { ...account("banned", 1), banned: true },
+      account("middle", null),
+      account("new", 30),
+    ];
+    expect(names(sortAccounts(list, "added", "desc"))).toEqual(["new", "middle", "old", "banned"]);
+    expect(names(sortAccounts(list, "added", "asc"))).toEqual(["old", "middle", "new", "banned"]);
+  });
+
   it("sorts by level, highest first, accounts without data last", () => {
     const list = [account("none", null), account("low", 30), account("high", 400)];
     expect(names(sortAccounts(list, "level", "desc"))).toEqual(["high", "low", "none"]);

@@ -19,6 +19,7 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "rank", label: "Rank" },
   { key: "level", label: "Level" },
   { key: "name", label: "Name" },
+  { key: "added", label: "Added" },
 ];
 
 const EMPTY_INPUT: AccountInput = {
