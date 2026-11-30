@@ -7,6 +7,7 @@ import { rankEmblem, rankTitle, shortAge } from "@/lib/format";
 import { getRankTone } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
 import type { AccountGroup } from "../../../shared/groups.ts";
+import { parseRiotId } from "../../../shared/riotId.ts";
 import { displayName, shownSoloRank } from "../../../shared/sort.ts";
 import { hasPlayerData, type Account } from "../../../shared/types.ts";
 
@@ -19,6 +20,22 @@ export function ProfileIcon({ iconId, className }: { iconId?: number | null; cla
     <div className={cn("flex shrink-0 items-center justify-center rounded-full bg-muted/40", className)}>
       <UserRound className="size-4 text-muted-foreground" aria-hidden="true" />
     </div>
+  );
+}
+
+/** The account's name, with the tag of a Riot ID in a muted colour. */
+function RowName({ account }: { account: Account }) {
+  const { profile } = account;
+  const riotId = profile
+    ? { name: profile.gameName, tag: profile.tagLine }
+    : parseRiotId(account.riotId);
+  // Only a username is left without a Riot ID, and a "#" in it is not a tag.
+  if (!riotId) return displayName(account);
+  return (
+    <>
+      {riotId.name}
+      <span className="text-[#7a7a7a]">#{riotId.tag}</span>
+    </>
   );
 }
 
@@ -54,7 +71,7 @@ function AccountRow({
       <ProfileIcon iconId={profile?.iconId} className={cn("size-10", pale)} />
       <span className="min-w-0 flex-1">
         <span className={cn("block truncate text-sm font-semibold", pale)}>
-          {displayName(account)}
+          <RowName account={account} />
         </span>
         <span
           className={cn("flex items-center gap-1.5 text-xs whitespace-nowrap tabular-nums", pale)}
