@@ -55,6 +55,8 @@ the Riot key stays on the server.
 - hubris.gg keeps no rank history. When a rank disappears, the vault keeps the
   last seen one. Before the first update it also reads the rank hubris.gg
   already has stored.
+- A username that is already in the vault cannot be added again, in any region
+  and regardless of upper and lower case.
 - The list is grouped by region, in the order of the region dropdown, with all
   banned accounts in one group at the bottom. Sorting happens inside the groups.
 - PBE accounts (`PBE1`) can be stored, but have no player data: hubris.gg

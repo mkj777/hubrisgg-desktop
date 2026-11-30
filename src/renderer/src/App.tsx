@@ -309,6 +309,7 @@ export function App() {
               <AccountForm
                 title="Add account"
                 initial={EMPTY_INPUT}
+                takenUsernames={accounts.map((account) => account.username)}
                 onCancel={() => setMode("view")}
                 onSave={async (input) => {
                   const result = await window.vault.create(input);
