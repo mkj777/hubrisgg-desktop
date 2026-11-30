@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,11 +67,14 @@ function Field({
 export function AccountForm({
   title,
   initial,
+  takenUsernames = [],
   onSave,
   onCancel,
 }: {
   title: string;
   initial: AccountInput;
+  /** Usernames that cannot be added again. */
+  takenUsernames?: string[];
   /** `opened` holds the values the form started with. */
   onSave: (input: AccountInput, opened: AccountInput) => Promise<boolean>;
   onCancel: () => void;
@@ -81,6 +85,9 @@ export function AccountForm({
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof AccountInput>(key: K, value: AccountInput[K]) =>
     setInput((current) => ({ ...current, [key]: value }));
+  // Login names ignore case. The vault stores them without outer spaces.
+  const username = input.username.trim().toLowerCase();
+  const taken = takenUsernames.some((other) => other.toLowerCase() === username);
 
   return (
     <form
@@ -155,14 +162,30 @@ export function AccountForm({
           className="w-full resize-y rounded-lg border border-input bg-input/30 px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         />
       </Field>
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id="banned"
+          checked={input.banned === true}
+          onCheckedChange={(checked) => set("banned", checked === true)}
+        />
+        <label htmlFor="banned" className="text-sm">
+          Banned
+        </label>
+      </div>
       <div className="flex gap-2">
-        <Button type="submit" disabled={saving}>
+        {/* Disabled also stops saving with the Enter key. */}
+        <Button type="submit" disabled={saving || taken}>
           Save
         </Button>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
       </div>
+      {taken && !saving && (
+        <p role="status" className="text-sm text-destructive">
+          This account is already added.
+        </p>
+      )}
     </form>
   );
 }

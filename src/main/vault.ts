@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { access, copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { parseRiotId } from "../shared/riotId.ts";
+import { lookupKey, parseRiotId } from "../shared/riotId.ts";
 import { REGIONS, type Account, type AccountInput, type Profile } from "../shared/types.ts";
 
 /** Encrypts the whole vault file. In the app this is Electron's safeStorage. */
@@ -32,14 +32,10 @@ export const cleanInput = (input: AccountInput): AccountInput => {
     email: text(input.email).trim(),
     notes: text(input.notes),
     skinIds: [...new Set(skinIds)],
+    banned: input.banned === true,
   };
 };
 
-/** Riot IDs ignore case, so a change in spelling alone is the same player. */
-const lookupKey = ({ riotId, region }: AccountInput) => {
-  const parsed = parseRiotId(riotId);
-  return `${region} ${parsed ? `${parsed.name}#${parsed.tag}`.toLowerCase() : ""}`;
-};
 const sameLookup = (a: AccountInput, b: AccountInput) => lookupKey(a) === lookupKey(b);
 
 const exists = (path: string) =>

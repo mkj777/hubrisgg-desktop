@@ -11,45 +11,47 @@ import { longDate, rankEmblem, rankTitle, shortAge } from "@/lib/format";
 import { getRankTone } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
 import { parseRiotId } from "../../../shared/riotId.ts";
-import { displayName } from "../../../shared/sort.ts";
-import type { Account, RankSnapshot } from "../../../shared/types.ts";
+import { displayName, shownSoloRank, type ShownRank } from "../../../shared/sort.ts";
+import {
+  hasPlayerData,
+  type Account,
+  type RankSnapshot,
+  type SeasonRank,
+} from "../../../shared/types.ts";
 
-function CopyButton({ value, label }: { value: string; label: string }) {
+/** A click anywhere on the row copies the value. */
+function Credential({ label, value, secret }: { label: string; value: string; secret?: boolean }) {
+  const [visible, setVisible] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1500);
     return () => clearTimeout(timer);
   }, [copied]);
+  const copyLabel = copied ? "Copied" : `Copy ${label.toLowerCase()}`;
 
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={copied ? "Copied" : `Copy ${label}`}
-      title={copied ? "Copied" : `Copy ${label}`}
-      onClick={async () => {
-        await window.vault.copy(value);
-        setCopied(true);
-      }}
-    >
-      {copied ? <Check /> : <Copy />}
-    </Button>
-  );
-}
-
-function Credential({ label, value, secret }: { label: string; value: string; secret?: boolean }) {
-  const [visible, setVisible] = useState(false);
-  return (
-    <div className="flex h-10 items-center gap-2 px-3">
+    <div className="relative flex h-10 items-center gap-2 px-3 transition-colors hover:bg-foreground/[0.025]">
       <dt className="w-20 shrink-0 text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 flex-1 truncate text-sm font-semibold select-text">
+      <dd className="min-w-0 flex-1 truncate text-sm font-semibold">
         {secret && !visible ? "••••••••••" : value}
       </dd>
+      {/* Covers the whole row. Buttons cannot be nested, so the eye sits above it. */}
+      <button
+        type="button"
+        aria-label={copyLabel}
+        title={copyLabel}
+        className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        onClick={async () => {
+          await window.vault.copy(value, secret === true);
+          setCopied(true);
+        }}
+      />
       {secret && (
         <Button
           variant="ghost"
           size="icon-sm"
+          className="relative"
           aria-label={visible ? "Hide password" : "Show password"}
           title={visible ? "Hide password" : "Show password"}
           onClick={() => setVisible((current) => !current)}
@@ -57,51 +59,94 @@ function Credential({ label, value, secret }: { label: string; value: string; se
           {visible ? <EyeOff /> : <Eye />}
         </Button>
       )}
-      <CopyButton value={value} label={label.toLowerCase()} />
+      <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center">
+        {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+      </span>
     </div>
   );
 }
 
-function RankCard({ queue, rank }: { queue: string; rank: RankSnapshot | null }) {
-  const emblem = rank ? rankEmblem(rank.tier) : null;
-  const games = rank ? rank.wins + rank.losses : 0;
+const lpLabel = (lp: number | null) => (lp === null ? "" : `${lp} LP`);
+
+function RankCard({
+  queue,
+  shown,
+  note,
+}: {
+  queue: string;
+  shown: ShownRank | null;
+  note?: string;
+}) {
+  const emblem = rankEmblem(shown?.rank.tier ?? "unranked");
+  const dimmed = shown !== null && shown.kind !== "current";
   return (
     <div className="flex items-center gap-3 rounded-lg border p-4">
-      {emblem ? (
+      {emblem && (
         <img
           src={emblem}
           alt=""
-          className={cn("size-20 shrink-0 object-contain", !rank?.current && "opacity-40 grayscale")}
+          className={cn("size-20 shrink-0 object-contain", dimmed && "opacity-40 grayscale")}
         />
-      ) : (
-        <div className="size-20 shrink-0 rounded-full bg-muted/40" />
       )}
       <div className="min-w-0">
         <p className="text-[10px] tracking-wider text-muted-foreground uppercase">{queue}</p>
-        {rank ? (
+        {shown ? (
           <>
-            <p className="text-lg font-semibold">{rankTitle(rank)}</p>
-            <p className="text-sm font-semibold tabular-nums" style={{ color: getRankTone(rank) }}>
-              {rank.lp} LP
+            <p className="text-lg font-semibold">{rankTitle(shown.rank)}</p>
+            <p
+              className="text-sm font-semibold tabular-nums"
+              style={{ color: getRankTone(shown.rank) }}
+            >
+              {lpLabel(shown.rank.lp)}
             </p>
-            <p className="text-xs tabular-nums">
-              <span className="font-semibold text-[#376C43]">{rank.wins}</span>{" "}
-              <span className="font-semibold text-[#8F3E3E]">{rank.losses}</span>{" "}
-              <span className="text-[#7a7a7a]">
-                {games > 0 ? `${Math.round((rank.wins / games) * 100)}%` : "--"}
-              </span>
-            </p>
-            {!rank.current && (
-              <p className="text-xs text-[#7a7a7a]" title={longDate(rank.seenAt)}>
-                Last seen {shortAge(rank.seenAt)} ago
+            {shown.kind === "season" ? (
+              <SeasonDetails season={shown.season} />
+            ) : (
+              <WinLoss rank={shown.rank} />
+            )}
+            {shown.kind === "lastSeen" && (
+              <p className="text-xs text-[#7a7a7a]" title={longDate(shown.rank.seenAt)}>
+                Last seen {shortAge(shown.rank.seenAt)} ago
               </p>
             )}
           </>
         ) : (
           <p className="text-base text-[#7a7a7a]">Unranked</p>
         )}
+        {note && <p className="text-xs text-[#7a7a7a]">{note}</p>}
       </div>
     </div>
+  );
+}
+
+function WinLoss({ rank }: { rank: RankSnapshot }) {
+  const games = rank.wins + rank.losses;
+  return (
+    <p className="text-xs tabular-nums">
+      <span className="font-semibold text-[#376C43]">{rank.wins}</span>{" "}
+      <span className="font-semibold text-[#8F3E3E]">{rank.losses}</span>{" "}
+      <span className="text-[#7a7a7a]">
+        {games > 0 ? `${Math.round((rank.wins / games) * 100)}%` : "--"}
+      </span>
+    </p>
+  );
+}
+
+/** The season's end rank is the main one; the peak sits below it. */
+function SeasonDetails({ season }: { season: SeasonRank }) {
+  const { end, peak } = season;
+  return (
+    <>
+      <p className="text-xs text-[#7a7a7a]">
+        Season {season.season}
+        {end ? "" : " peak"}, from op.gg
+      </p>
+      {end && peak && (
+        <p className="text-xs text-[#7a7a7a] tabular-nums">
+          Peak {rankTitle(peak)} {lpLabel(peak.lp)}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -192,7 +237,7 @@ export function AccountDetail({
           )}
         </div>
         <div className="flex gap-2">
-          {riotId && (
+          {riotId && hasPlayerData(account.region) && (
             <Button
               variant="outline"
               disabled={busy}
@@ -234,8 +279,20 @@ export function AccountDetail({
 
       {profile && (
         <div className="grid grid-cols-2 gap-4">
-          <RankCard queue="Solo/Duo" rank={profile.solo} />
-          <RankCard queue="Flex" rank={profile.flex} />
+          <RankCard
+            queue="Solo/Duo"
+            shown={shownSoloRank(profile)}
+            note={profile.lastSeasonFailed ? "Last season unavailable" : undefined}
+          />
+          <RankCard
+            queue="Flex"
+            shown={
+              profile.flex && {
+                kind: profile.flex.current ? "current" : "lastSeen",
+                rank: profile.flex,
+              }
+            }
+          />
         </div>
       )}
 

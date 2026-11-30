@@ -1,7 +1,11 @@
 import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, shell } from "electron";
+import electronUpdater from "electron-updater";
 import { join } from "node:path";
 import type { AccountInput, Result } from "../shared/types.ts";
 import { fetchProfile, RateLimitError } from "./hubris.ts";
+import { addLastSeason } from "./opgg.ts";
+import { createSecretClipboard } from "./secretClipboard.ts";
+import { createUpdates } from "./updates.ts";
 import { createVault } from "./vault.ts";
 
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
@@ -47,10 +51,40 @@ const registerIpc = () => {
   handle("vault:remove", (id: string) => vault.remove(id));
   handle("vault:refresh", async (id: string) => {
     const account = await vault.get(id);
-    const profile = await fetchProfile((url, init) => net.fetch(url, init), account);
-    return vault.setProfile(account, profile);
+    const request = (url: string, init: RequestInit) => net.fetch(url, init);
+    const profile = await fetchProfile(request, account);
+    const complete = await addLastSeason(request, account.region, account.profile, profile);
+    return vault.setProfile(account, complete);
   });
-  handle("clipboard:copy", async (text: string) => clipboard.writeText(String(text)));
+  const secrets = createSecretClipboard(clipboard);
+  handle("clipboard:copy", async (text: string, secret: boolean) =>
+    secrets.copy(String(text), secret === true),
+  );
+  // Reading the clipboard is asynchronous, so quitting waits for it once.
+  app.on("will-quit", (event) => {
+    if (!secrets.isPending()) return;
+    event.preventDefault();
+    void secrets.clearNow().finally(() => app.quit());
+  });
+
+  const updates = createUpdates({
+    // Only the installed app can be updated.
+    updater: app.isPackaged ? electronUpdater.autoUpdater : null,
+    version: app.getVersion(),
+    onChange: (status) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send("updates:changed", status);
+      }
+    },
+    beforeRestart: async () => {
+      await secrets.clearNow();
+      // The vault runs one operation at a time, so this waits for pending saves.
+      await vault.list().catch(() => {});
+    },
+  });
+  handle("updates:status", async () => updates.status());
+  handle("updates:check", () => updates.checkNow());
+  return updates;
 };
 
 const createWindow = () => {
@@ -93,8 +127,9 @@ if (!app.requestSingleInstanceLock()) {
     window?.focus();
   });
   void app.whenReady().then(() => {
-    registerIpc();
+    const updates = registerIpc();
     createWindow();
+    void updates.checkInBackground();
   });
   app.on("window-all-closed", () => app.quit());
 }

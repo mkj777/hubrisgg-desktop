@@ -6,7 +6,7 @@ import {
   type RemoteAccount,
 } from "../shared/profile.ts";
 import { parseRiotId } from "../shared/riotId.ts";
-import type { Account, Profile } from "../shared/types.ts";
+import { hasPlayerData, type Account, type Profile } from "../shared/types.ts";
 import { readSse } from "./sse.ts";
 
 const API = "https://api.hubris.gg/league";
@@ -107,6 +107,7 @@ export const fetchProfile = async (
   account: Account,
   now = () => new Date().toISOString(),
 ): Promise<Profile> => {
+  if (!hasPlayerData(account.region)) throw new Error("hubris.gg has no PBE data.");
   const riotId = parseRiotId(account.riotId);
   if (!riotId) throw new Error("Add a Riot ID (Name#TAG) to load player data.");
 

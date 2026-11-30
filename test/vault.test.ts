@@ -61,12 +61,34 @@ describe("vault", () => {
     await expect(createVault(path, codec).create(input)).rejects.toThrow("missing");
   });
 
+  // Sorting by "Added" relies on this.
+  it("keeps accounts in the order they were added, through edits and updates", async () => {
+    const vault = createVault(path, codec);
+    const first = await vault.create({ ...input, username: "first" });
+    const second = await vault.create({ ...input, username: "second" });
+    await vault.create({ ...input, username: "third" });
+    await vault.update(first.id, { ...first, notes: "edited" });
+    await vault.setProfile(second, profile);
+    const stored = await createVault(path, codec).list();
+    expect(stored.map((account) => account.username)).toEqual(["first", "second", "third"]);
+  });
+
   it("keeps player data when only the spelling of the Riot ID changes", async () => {
     const vault = createVault(path, codec);
     const created = await vault.create(input);
     const loaded = await vault.setProfile(created, { ...profile, gameName: "name" });
     const edited = await vault.update(loaded.id, { ...loaded, riotId: "NAME#euw" });
     expect(edited.profile).not.toBeNull();
+  });
+
+  it("stores the ban and keeps player data when it changes", async () => {
+    const vault = createVault(path, codec);
+    const created = await vault.create(input);
+    expect(created.banned).toBe(false);
+    const loaded = await vault.setProfile(created, profile);
+    const banned = await vault.update(loaded.id, { ...loaded, banned: true });
+    expect(banned.profile).toEqual(profile);
+    expect((await createVault(path, codec).list())[0].banned).toBe(true);
   });
 
   it("keeps the previous version as .bak", async () => {
