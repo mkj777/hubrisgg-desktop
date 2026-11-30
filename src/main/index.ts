@@ -1,9 +1,11 @@
 import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, shell } from "electron";
+import electronUpdater from "electron-updater";
 import { join } from "node:path";
 import type { AccountInput, Result } from "../shared/types.ts";
 import { fetchProfile, RateLimitError } from "./hubris.ts";
 import { addLastSeason } from "./opgg.ts";
 import { createSecretClipboard } from "./secretClipboard.ts";
+import { createUpdates } from "./updates.ts";
 import { createVault } from "./vault.ts";
 
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
@@ -64,6 +66,25 @@ const registerIpc = () => {
     event.preventDefault();
     void secrets.clearNow().finally(() => app.quit());
   });
+
+  const updates = createUpdates({
+    // Only the installed app can be updated.
+    updater: app.isPackaged ? electronUpdater.autoUpdater : null,
+    version: app.getVersion(),
+    onChange: (status) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send("updates:changed", status);
+      }
+    },
+    beforeRestart: async () => {
+      await secrets.clearNow();
+      // The vault runs one operation at a time, so this waits for pending saves.
+      await vault.list().catch(() => {});
+    },
+  });
+  handle("updates:status", async () => updates.status());
+  handle("updates:check", () => updates.checkNow());
+  return updates;
 };
 
 const createWindow = () => {
@@ -106,8 +127,9 @@ if (!app.requestSingleInstanceLock()) {
     window?.focus();
   });
   void app.whenReady().then(() => {
-    registerIpc();
+    const updates = registerIpc();
     createWindow();
+    void updates.checkInBackground();
   });
   app.on("window-all-closed", () => app.quit());
 }

@@ -21,11 +21,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           cache: true
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
@@ -40,7 +40,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Tag matches the package version
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
@@ -49,10 +49,12 @@ jobs:
           if ($env:GITHUB_REF_NAME -ne "v$version") {
             throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version"
           }
-      - uses: pnpm/action-setup@v6
+          # Installed apps would take a pre-release as a normal update.
+          if ($version.Contains("-")) { throw "Pre-release versions are not released" }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           cache: true
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
@@ -64,10 +66,22 @@ jobs:
           Start-Sleep -Seconds 15
           if ($app.HasExited) { throw "The app exited with code $($app.ExitCode)" }
           Stop-Process -Id $app.Id -Force
-      - uses: actions/upload-artifact@v7
+      # Without these two files installed apps find no update.
+      - name: Update files belong to the installer
+        shell: pwsh
+        run: |
+          $setup = "hubris.gg-Vault-Setup-$((Get-Content package.json | ConvertFrom-Json).version).exe"
+          if (-not (Test-Path "dist/$setup.blockmap")) { throw "dist/$setup.blockmap is missing" }
+          if (-not (Select-String -Path dist/latest.yml -SimpleMatch "path: $setup" -Quiet)) {
+            throw "dist/latest.yml does not name $setup"
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: installer
-          path: dist/hubris.gg-Vault-Setup-*.exe
+          path: |
+            dist/hubris.gg-Vault-Setup-*.exe
+            dist/hubris.gg-Vault-Setup-*.exe.blockmap
+            dist/latest.yml
           if-no-files-found: error
 
   release:
@@ -79,17 +93,29 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       - name: Tag is on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: installer
           path: installer
-      # Rollback: install the setup of an earlier release; the vault file stays.
+      # Installed apps update themselves from the latest release.
+      # Rollback: publish a fixed version with a higher number. Installing an older
+      # setup by hand works too (the vault file stays), but the app then updates
+      # again, so delete the broken release first.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" installer/*.exe --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" installer/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+      # What installed apps ask for, without a login.
+      - name: The update feed is live
+        run: |
+          curl -fsSL --retry 10 --retry-delay 6 --retry-all-errors \
+            "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.yml" -o live.yml
+          grep -Fx "version: ${GITHUB_REF_NAME#v}" live.yml
+          setup=$(sed -n 's/^path: //p' live.yml)
+          curl -fsSL --retry 5 --retry-all-errors -r 0-0 -o /dev/null \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$setup"

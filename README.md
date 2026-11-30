@@ -20,6 +20,17 @@ Copied passwords are removed from the clipboard after 30 seconds or when the app
 closes, unless something else was copied meanwhile. The Windows clipboard history
 (Win+V), if turned on, keeps its own copy.
 
+## Updates
+
+The installed app looks for a new GitHub release at every start. A found update
+is downloaded in the background without a message and installed when the app
+closes. **Check for updates** in the settings menu does the same at once and
+restarts the app when the download is done. The vault file is not part of the
+installation, so updates leave it in place. Development builds do not update.
+
+The installer is not code signed: whoever can publish a release in this
+repository can run code on every PC that has the app installed.
+
 ## Where the data lives
 
 All accounts are in one JSON file, encrypted with Electron `safeStorage`:
@@ -92,10 +103,13 @@ chromas). The skin art is loaded through the hubris.gg asset proxy.
 2. `git tag v<version> && git push origin v<version>`
 
 CI runs lint, typecheck, tests and build, builds the installer, checks that the
-packaged app starts and attaches the installer to a GitHub release. The
-installer is not code signed, so Windows SmartScreen warns on first start.
+packaged app starts and attaches the installer, its block map and `latest.yml`
+to a GitHub release. Installed apps update from the latest release. The installer
+is not code signed, so Windows SmartScreen warns on first start.
 
-Rollback: install the setup from an earlier release. The vault file stays.
+Rollback: publish a fixed version with a higher number. To go back by hand,
+delete the broken release first (or the app updates again), then install the
+earlier setup. The vault file stays.
 
 To enforce the checks, protect `main` on GitHub and require `checks` and
 `installer`.

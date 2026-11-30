@@ -6,6 +6,7 @@ import { AccountDetail } from "@/components/AccountDetail";
 import { AccountForm } from "@/components/AccountForm";
 import { AccountList } from "@/components/AccountList";
 import { Notices, type Notice } from "@/components/Notices";
+import { SettingsMenu } from "@/components/SettingsMenu";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { longDate, shortAge } from "@/lib/format";
@@ -203,10 +204,10 @@ export function App() {
           <img src={logo} alt="hubris.gg" className="h-5" />
           <span className="text-sm font-semibold text-muted-foreground">Vault</span>
         </div>
-        <div className="flex gap-2 px-4 py-2">
+        <div className="flex gap-1.5 px-4 py-2">
           <Button
             variant="outline"
-            className="flex-1 text-xs"
+            className="flex-1 px-2 text-xs"
             onClick={() => {
               setErrors([]);
               setMode("create");
@@ -216,7 +217,7 @@ export function App() {
           </Button>
           <Button
             variant="outline"
-            className="flex-1 text-xs"
+            className="flex-1 px-2 text-xs"
             disabled={progress !== null || updatable.length === 0}
             onClick={() => void updateAll(updatable)}
             title={lastUpdateAll ? `Last updated all ${longDate(lastUpdateAll)}` : undefined}
@@ -226,6 +227,7 @@ export function App() {
               <span className="text-muted-foreground">{shortAge(lastUpdateAll)}</span>
             )}
           </Button>
+          <SettingsMenu />
         </div>
         <div className="flex items-center gap-1 px-4 pb-1" role="group" aria-label="Sort by">
           {SORTS.map(({ key, label }) => {
