@@ -1,4 +1,4 @@
-# hubris.gg Vault
+# hubris.gg Desktop
 
 A Windows desktop app that stores League of Legends accounts and shows their
 level, profile icon and rank from [hubris.gg](https://hubris.gg).
@@ -46,7 +46,7 @@ All accounts are in one JSON file, encrypted with Electron `safeStorage`:
 - If `vault.bin` is missing but a `.bak` or `.tmp` copy exists, the app does not
   start empty. Rename the copy to `vault.bin` to restore it.
 
-Development and the installed app use the same folder.
+The folder keeps the name of the old product ("hubris.gg Vault") on purpose: the app is called hubris.gg Desktop now, but sets this folder itself so the vault stays where it was. Development and the installed app use the same folder.
 
 ## hubris.gg
 
