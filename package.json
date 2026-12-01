@@ -4,7 +4,7 @@
   "description": "A local vault for League of Legends accounts, with player data from hubris.gg.",
   "author": "mkj777",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "out/main/index.js",
   "packageManager": "pnpm@11.5.1",
