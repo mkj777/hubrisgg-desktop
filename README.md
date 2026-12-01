@@ -63,6 +63,8 @@ the Riot key stays on the server.
   old player data. One account is loaded at a time. If such a load fails, for
   example because the Riot ID does not exist, a notice pops up and the account
   stays saved.
+- **Update all** skips a banned account once it has player data; its own
+  **Update** button still refreshes it.
 - hubris.gg keeps no rank history. When a rank disappears, the vault keeps the
   last seen one. Before the first update it also reads the rank hubris.gg
   already has stored.

@@ -14,7 +14,13 @@ import { cn } from "@/lib/utils";
 import { groupAccounts } from "../../shared/groups.ts";
 import { lookupKey } from "../../shared/riotId.ts";
 import { DEFAULT_DIRECTION, sortAccounts, type SortKey } from "../../shared/sort.ts";
-import { hasPlayerData, type Account, type AccountInput, type Result } from "../../shared/types.ts";
+import {
+  hasPlayerData,
+  inUpdateAll,
+  type Account,
+  type AccountInput,
+  type Result,
+} from "../../shared/types.ts";
 
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "rank", label: "Rank" },
@@ -192,9 +198,7 @@ export function App() {
     setLastUpdateAll(now);
   };
 
-  const updatable = sorted.filter(
-    (account) => account.riotId && hasPlayerData(account.region),
-  );
+  const updatable = sorted.filter(inUpdateAll);
   const shownErrors = [...errors, ...updateErrors];
 
   return (

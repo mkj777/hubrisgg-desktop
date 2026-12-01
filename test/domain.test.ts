@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mergeProfile, type RankedEntry, type RemoteAccount } from "../src/shared/profile.ts";
 import { parseRiotId } from "../src/shared/riotId.ts";
 import { sortAccounts } from "../src/shared/sort.ts";
-import type { Account, RankSnapshot } from "../src/shared/types.ts";
+import { inUpdateAll, type Account, type RankSnapshot } from "../src/shared/types.ts";
 
 const rank = (tier: string, division: string, lp: number, current = true): RankSnapshot => ({
   tier, division, lp, wins: 10, losses: 5, seenAt: "2026-01-01T00:00:00Z", current,
@@ -127,5 +127,20 @@ describe("parseRiotId", () => {
 
   it.each(["", "name", "#tag", "name#", "a#b#c"])("rejects %j", (value) => {
     expect(parseRiotId(value)).toBeNull();
+  });
+});
+
+describe("inUpdateAll", () => {
+  const withId = (item: Account): Account => ({ ...item, riotId: `${item.id}#EUW` });
+
+  it("loads a banned account until it has player data, then leaves it to its own button", () => {
+    expect(inUpdateAll({ ...withId(account("new", null)), banned: true })).toBe(true);
+    expect(inUpdateAll({ ...withId(account("loaded", 30)), banned: true })).toBe(false);
+    expect(inUpdateAll(withId(account("active", 30)))).toBe(true);
+  });
+
+  it("skips accounts without Riot ID and PBE accounts", () => {
+    expect(inUpdateAll(account("noId", null))).toBe(false);
+    expect(inUpdateAll({ ...withId(account("pbe", null)), region: "pbe1" })).toBe(false);
   });
 });
