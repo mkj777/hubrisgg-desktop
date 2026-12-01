@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw, Settings } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -48,8 +48,26 @@ const describe = (status: UpdateStatus) => {
   }
 };
 
+/** Closing waits for the menu's fade-out, then the top bar shrinks again. */
+const CLOSE_ANIMATION_MS = 150;
+
 export function SettingsMenu() {
   const status = useUpdateStatus();
+  const [open, setOpen] = useState(false);
+  // The newest open or close wins when they overlap.
+  const request = useRef(0);
+  const change = async (next: boolean) => {
+    const mine = ++request.current;
+    if (next) {
+      // The top bar covers the window first, so the menu is not clipped.
+      await window.shell.setMenuOpen(true);
+      if (mine === request.current) setOpen(true);
+      return;
+    }
+    setOpen(false);
+    await new Promise((resolve) => setTimeout(resolve, CLOSE_ANIMATION_MS));
+    if (mine === request.current) await window.shell.setMenuOpen(false);
+  };
   const busy =
     status?.state === "checking" ||
     status?.state === "downloading" ||
@@ -57,13 +75,19 @@ export function SettingsMenu() {
   const line = status && describe(status);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={(next) => void change(next)}>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" aria-label="Settings" title="Settings">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground"
+          aria-label="Settings"
+          title="Settings"
+        >
           <Settings />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
+      <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel className="tabular-nums">Version {status?.version}</DropdownMenuLabel>
         <DropdownMenuItem
           disabled={!status || busy || status.state === "unsupported"}

@@ -31,10 +31,29 @@ export default defineConfig({
   main: {},
   preload: {
     // A sandboxed preload has to be CommonJS.
-    build: { rollupOptions: { output: { format: "cjs", entryFileNames: "index.cjs" } } },
+    // One preload each for the vault, the top bar and the website.
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(import.meta.dirname, "src/preload/index.ts"),
+          shell: resolve(import.meta.dirname, "src/preload/shell.ts"),
+          site: resolve(import.meta.dirname, "src/preload/site.ts"),
+        },
+        output: { format: "cjs", entryFileNames: "[name].cjs" },
+      },
+    },
   },
   renderer: {
     plugins: [react(), tailwindcss(), contentSecurityPolicy],
+    // The vault page and the top bar page.
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(import.meta.dirname, "src/renderer/index.html"),
+          shell: resolve(import.meta.dirname, "src/renderer/shell.html"),
+        },
+      },
+    },
     resolve: { alias: { "@": resolve(import.meta.dirname, "src/renderer/src") } },
   },
 });
