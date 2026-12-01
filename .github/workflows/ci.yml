@@ -62,7 +62,7 @@ jobs:
       - name: Smoke test (the packaged app starts and stays open)
         shell: pwsh
         run: |
-          $app = Start-Process "dist/win-unpacked/hubris.gg Desktop.exe" -PassThru
+          $app = Start-Process "dist/win-unpacked/hubris.gg.exe" -PassThru
           Start-Sleep -Seconds 15
           if ($app.HasExited) { throw "The app exited with code $($app.ExitCode)" }
           Stop-Process -Id $app.Id -Force
@@ -70,7 +70,7 @@ jobs:
       - name: Update files belong to the installer
         shell: pwsh
         run: |
-          $setup = "hubris.gg-Desktop-Setup-$((Get-Content package.json | ConvertFrom-Json).version).exe"
+          $setup = "hubris.gg-Setup-$((Get-Content package.json | ConvertFrom-Json).version).exe"
           if (-not (Test-Path "dist/$setup.blockmap")) { throw "dist/$setup.blockmap is missing" }
           if (-not (Select-String -Path dist/latest.yml -SimpleMatch "path: $setup" -Quiet)) {
             throw "dist/latest.yml does not name $setup"
@@ -79,8 +79,8 @@ jobs:
         with:
           name: installer
           path: |
-            dist/hubris.gg-Desktop-Setup-*.exe
-            dist/hubris.gg-Desktop-Setup-*.exe.blockmap
+            dist/hubris.gg-Setup-*.exe
+            dist/hubris.gg-Setup-*.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
 

@@ -1,9 +1,10 @@
-import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, shell } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, session, shell } from "electron";
 import electronUpdater from "electron-updater";
 import { join } from "node:path";
 import type { AccountInput, Result } from "../shared/types.ts";
 import { fetchProfile, RateLimitError } from "./hubris.ts";
 import { addLastSeason } from "./opgg.ts";
+import { denyAllPermissions, isOwnRenderer } from "./security.ts";
 import { createSecretClipboard } from "./secretClipboard.ts";
 import { createUpdates } from "./updates.ts";
 import { chooseUserData } from "./userData.ts";
@@ -15,6 +16,9 @@ if (userData) app.setPath("userData", userData);
 
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
 const indexFile = join(import.meta.dirname, "../renderer/index.html");
+
+let rendererId: number | undefined;
+const rendererOrigin = { webContentsId: () => rendererId, indexFile, devUrl };
 
 const ensureEncryption = async () => {
   if (!(await safeStorage.isAsyncEncryptionAvailable())) {
@@ -37,8 +41,9 @@ const registerIpc = () => {
   const handle = <A extends unknown[]>(channel: string, task: (...args: A) => Promise<unknown>) => {
     ipcMain.handle(channel, async (event, ...args): Promise<Result<unknown>> => {
       try {
-        // Only the app's own top frame; the window cannot navigate anywhere else.
-        if (event.senderFrame !== event.sender.mainFrame) throw new Error("Blocked request.");
+        if (!isOwnRenderer(event.sender, event.senderFrame, rendererOrigin)) {
+          throw new Error("Blocked request.");
+        }
         return { ok: true, value: await task(...(args as A)) };
       } catch (error) {
         return {
@@ -98,7 +103,7 @@ const createWindow = () => {
     height: 800,
     minWidth: 900,
     minHeight: 600,
-    title: "hubris.gg Desktop",
+    title: "hubris.gg",
     backgroundColor: "#1b1b1b",
     autoHideMenuBar: true,
     // The app draws its own top bar. Windows only adds its window buttons on
@@ -118,6 +123,10 @@ const createWindow = () => {
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event) => event.preventDefault());
+  rendererId = window.webContents.id;
+  window.on("closed", () => {
+    rendererId = undefined;
+  });
   if (devUrl) void window.loadURL(devUrl);
   else void window.loadFile(indexFile);
 };
@@ -132,6 +141,7 @@ if (!app.requestSingleInstanceLock()) {
     window?.focus();
   });
   void app.whenReady().then(() => {
+    denyAllPermissions(session.defaultSession);
     const updates = registerIpc();
     createWindow();
     void updates.checkInBackground();

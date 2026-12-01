@@ -1,6 +1,6 @@
 {
   "name": "hubris-vault",
-  "productName": "hubris.gg Desktop",
+  "productName": "hubris.gg",
   "description": "A local vault for League of Legends accounts, with player data from hubris.gg.",
   "author": "mkj777",
   "private": true,
@@ -24,7 +24,7 @@
       "repo": "hubrisgg-desktop",
       "releaseType": "release"
     },
-    "productName": "hubris.gg Desktop",
+    "productName": "hubris.gg",
     "files": [
       "out/**"
     ],
@@ -40,7 +40,7 @@
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
       "guid": "064c8ad6-752e-54d3-87d1-780cf6f71ab0",
-      "artifactName": "hubris.gg-Desktop-Setup-${version}.${ext}"
+      "artifactName": "hubris.gg-Setup-${version}.${ext}"
     }
   },
   "devDependencies": {
