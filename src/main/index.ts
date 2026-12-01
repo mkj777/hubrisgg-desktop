@@ -6,7 +6,12 @@ import { fetchProfile, RateLimitError } from "./hubris.ts";
 import { addLastSeason } from "./opgg.ts";
 import { createSecretClipboard } from "./secretClipboard.ts";
 import { createUpdates } from "./updates.ts";
+import { chooseUserData } from "./userData.ts";
 import { createVault } from "./vault.ts";
+
+// Before the single instance lock, safeStorage or any session touch userData.
+const userData = chooseUserData(app.getPath("appData"), app.commandLine.hasSwitch("user-data-dir"));
+if (userData) app.setPath("userData", userData);
 
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
 const indexFile = join(import.meta.dirname, "../renderer/index.html");
@@ -93,7 +98,7 @@ const createWindow = () => {
     height: 800,
     minWidth: 900,
     minHeight: 600,
-    title: "hubris.gg Vault",
+    title: "hubris.gg Desktop",
     backgroundColor: "#1b1b1b",
     autoHideMenuBar: true,
     // The app draws its own top bar. Windows only adds its window buttons on
