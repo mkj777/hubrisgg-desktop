@@ -7,8 +7,9 @@ switched by the tabs in its top bar:
   appears in the app without a new release.
 - **Vault** is a local vault for League of Legends accounts with their level,
   profile icon and rank from hubris.gg. It sits to the right of the website's
-  sidebar, which stays visible. Clicking an entry of that sidebar switches back
-  to the website.
+  sidebar, which stays visible. Clicking a sidebar entry that opens a hubris.gg page switches back
+  to the website. The sidebar can only be folded (Ctrl+B) while the website has focus, and Alt+Left,
+  Alt+Right and F5 also work from the vault.
 
 The top bar also has Back, Forward and Reload for the website (Alt+Left,
 Alt+Right, F5 and Ctrl+R work too) and the settings menu with **Check for

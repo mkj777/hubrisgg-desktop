@@ -1,7 +1,7 @@
-import { BaseWindow, ipcMain, WebContentsView, type WebContents } from "electron";
+import { app, BaseWindow, ipcMain, WebContentsView, type WebContents } from "electron";
 import { join } from "node:path";
 import type { ShellState, Tab } from "../shared/shell.ts";
-import { computeLayout, type LayoutState, type Rect } from "./layout.ts";
+import { computeLayout, type LayoutState } from "./layout.ts";
 import { decideUrl, shortcutFor, SITE_URL } from "./navigation.ts";
 import {
   isOwnPage,
@@ -47,7 +47,8 @@ export const createShell = ({
     titleBarStyle: "hidden",
     titleBarOverlay: { color: BACKGROUND, symbolColor: "#d4d4d4", height: 44 },
   });
-  window.removeMenu();
+  // In development the default menu stays for devtools and reload.
+  if (app.isPackaged) window.removeMenu();
 
   const view = (preload: string, partition?: string) =>
     new WebContentsView({
@@ -82,6 +83,7 @@ export const createShell = ({
 
   let layoutState: LayoutState = { tab: "website", menuOpen: false, siteFailed: false, gap: 0 };
   let loading = false;
+  let loadFailed = false;
   let everLoaded = false;
   let lastPushed = "";
 
@@ -96,16 +98,14 @@ export const createShell = ({
     };
   };
 
-  const setBounds = (target: WebContentsView, rect: Rect) => target.setBounds(rect);
-
   const layout = () => {
     if (window.isDestroyed()) return;
     const [width, height] = window.getContentSize();
     const next = computeLayout({ width, height }, layoutState);
-    setBounds(site, next.site);
-    setBounds(vault, next.vault);
+    site.setBounds(next.site);
+    vault.setBounds(next.vault);
     vault.setVisible(next.vaultVisible);
-    setBounds(topbar, next.topbar);
+    topbar.setBounds(next.topbar);
     // The enlarged bar is see-through, so the menu floats over the page.
     topbar.setBackgroundColor(next.topbarEnlarged ? "#00000000" : BACKGROUND);
   };
@@ -127,7 +127,8 @@ export const createShell = ({
 
   const focusShown = () => {
     if (layoutState.menuOpen) return;
-    (layoutState.tab === "vault" ? vault : site).webContents.focus();
+    const target = layoutState.siteFailed ? topbar : layoutState.tab === "vault" ? vault : site;
+    target.webContents.focus();
   };
 
   const selectTab = (tab: Tab) => {
@@ -142,14 +143,14 @@ export const createShell = ({
   };
 
   const goBack = () => {
+    if (!site.webContents.navigationHistory.canGoBack()) return;
     selectTab("website");
-    if (site.webContents.navigationHistory.canGoBack()) site.webContents.navigationHistory.goBack();
+    site.webContents.navigationHistory.goBack();
   };
   const goForward = () => {
+    if (!site.webContents.navigationHistory.canGoForward()) return;
     selectTab("website");
-    if (site.webContents.navigationHistory.canGoForward()) {
-      site.webContents.navigationHistory.goForward();
-    }
+    site.webContents.navigationHistory.goForward();
   };
   const reload = () => {
     selectTab("website");
@@ -158,13 +159,25 @@ export const createShell = ({
   };
 
   // The site main frame stays on hubris.gg; everything else leaves it.
+  // Without a user gesture to check, a page could flood the browser, so opens are throttled.
+  let lastExternal = 0;
   const routeOut = (url: string) => {
     const decision = decideUrl(url);
-    if (decision === "external") openExternal(url);
+    if (decision === "external" && Date.now() - lastExternal > 1000) {
+      lastExternal = Date.now();
+      openExternal(url);
+    }
     return decision;
   };
 
   const sw = site.webContents;
+  // The site has no reason to save files on its own.
+  sw.session.on("will-download", (event) => event.preventDefault());
+  sw.on("render-process-gone", () => {
+    loading = false;
+    loadFailed = true;
+    update({ siteFailed: true, gap: 0 });
+  });
   sw.setWindowOpenHandler(({ url }) => {
     if (routeOut(url) === "site") loadSite(url);
     return { action: "deny" };
@@ -184,7 +197,6 @@ export const createShell = ({
 
   // The error page of a failed load also ends with did-finish-load, so a
   // failure is remembered until the next load starts.
-  let loadFailed = false;
   sw.on("did-start-loading", () => {
     loadFailed = false;
     loading = true;
@@ -238,6 +250,13 @@ export const createShell = ({
     });
   shortcuts(sw);
   shortcuts(topbar.webContents);
+  shortcuts(vault.webContents);
+  // A reloaded or crashed bar must not leave the window covered by an open menu.
+  const resetMenu = () => {
+    if (layoutState.menuOpen) update({ menuOpen: false });
+  };
+  topbar.webContents.on("did-start-loading", resetMenu);
+  topbar.webContents.on("render-process-gone", resetMenu);
 
   // The website's own sidebar tells how much room it takes on the left.
   const fromSite = (event: Sender) => isSitePage(event.sender, event.senderFrame, siteId);
