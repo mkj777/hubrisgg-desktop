@@ -1,15 +1,25 @@
-import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, shell } from "electron";
+import { app, clipboard, ipcMain, net, safeStorage, session, shell as electronShell } from "electron";
 import electronUpdater from "electron-updater";
 import { join } from "node:path";
 import type { AccountInput, Result } from "../shared/types.ts";
 import { fetchProfile, RateLimitError } from "./hubris.ts";
 import { addLastSeason } from "./opgg.ts";
+import { decideUrl } from "./navigation.ts";
+import { denyAllPermissions } from "./security.ts";
+import { createShell, type Shell } from "./shell.ts";
 import { createSecretClipboard } from "./secretClipboard.ts";
 import { createUpdates } from "./updates.ts";
+import { chooseUserData } from "./userData.ts";
 import { createVault } from "./vault.ts";
 
+// Before the single instance lock, safeStorage or any session touch userData.
+const userData = chooseUserData(app.getPath("appData"), app.commandLine.hasSwitch("user-data-dir"));
+if (userData) app.setPath("userData", userData);
+
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
-const indexFile = join(import.meta.dirname, "../renderer/index.html");
+
+// Set once the window exists. Every IPC channel asks it who the sender is.
+let shell: Shell | undefined;
 
 const ensureEncryption = async () => {
   if (!(await safeStorage.isAsyncEncryptionAvailable())) {
@@ -29,11 +39,17 @@ const registerIpc = () => {
     },
   });
 
-  const handle = <A extends unknown[]>(channel: string, task: (...args: A) => Promise<unknown>) => {
+  const handle = <A extends unknown[]>(
+    channel: string,
+    from: "vault" | "topbar",
+    task: (...args: A) => Promise<unknown>,
+  ) => {
     ipcMain.handle(channel, async (event, ...args): Promise<Result<unknown>> => {
       try {
-        // Only the app's own top frame; the window cannot navigate anywhere else.
-        if (event.senderFrame !== event.sender.mainFrame) throw new Error("Blocked request.");
+        const allowed = from === "vault" ? shell?.isVault(event) : shell?.isTopbar(event);
+        if (!allowed) {
+          throw new Error("Blocked request.");
+        }
         return { ok: true, value: await task(...(args as A)) };
       } catch (error) {
         return {
@@ -45,11 +61,11 @@ const registerIpc = () => {
     });
   };
 
-  handle("vault:list", () => vault.list());
-  handle("vault:create", (input: AccountInput) => vault.create(input));
-  handle("vault:update", (id: string, input: AccountInput) => vault.update(id, input));
-  handle("vault:remove", (id: string) => vault.remove(id));
-  handle("vault:refresh", async (id: string) => {
+  handle("vault:list", "vault", () => vault.list());
+  handle("vault:create", "vault", (input: AccountInput) => vault.create(input));
+  handle("vault:update", "vault", (id: string, input: AccountInput) => vault.update(id, input));
+  handle("vault:remove", "vault", (id: string) => vault.remove(id));
+  handle("vault:refresh", "vault", async (id: string) => {
     const account = await vault.get(id);
     const request = (url: string, init: RequestInit) => net.fetch(url, init);
     const profile = await fetchProfile(request, account);
@@ -57,7 +73,7 @@ const registerIpc = () => {
     return vault.setProfile(account, complete);
   });
   const secrets = createSecretClipboard(clipboard);
-  handle("clipboard:copy", async (text: string, secret: boolean) =>
+  handle("clipboard:copy", "vault", async (text: string, secret: boolean) =>
     secrets.copy(String(text), secret === true),
   );
   // Reading the clipboard is asynchronous, so quitting waits for it once.
@@ -72,9 +88,7 @@ const registerIpc = () => {
     updater: app.isPackaged ? electronUpdater.autoUpdater : null,
     version: app.getVersion(),
     onChange: (status) => {
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send("updates:changed", status);
-      }
+      shell?.sendToTopbar("updates:changed", status);
     },
     beforeRestart: async () => {
       await secrets.clearNow();
@@ -82,39 +96,27 @@ const registerIpc = () => {
       await vault.list().catch(() => {});
     },
   });
-  handle("updates:status", async () => updates.status());
-  handle("updates:check", () => updates.checkNow());
+  handle("updates:status", "topbar", async () => updates.status());
+  handle("updates:check", "topbar", () => updates.checkNow());
   return updates;
 };
 
+// https only, whatever asks for it.
+const openExternal = (url: string) => {
+  if (decideUrl(url) !== "drop") void electronShell.openExternal(url);
+};
+
 const createWindow = () => {
-  const window = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 900,
-    minHeight: 600,
-    title: "hubris.gg Vault",
-    backgroundColor: "#1b1b1b",
-    autoHideMenuBar: true,
-    // The app draws its own top bar. Windows only adds its window buttons on
-    // top of it, which keeps snap layouts working.
-    titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#1b1b1b", symbolColor: "#a1a1a1", height: 48 },
-    webPreferences: {
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-    },
+  shell = createShell({
+    preloadDir: join(import.meta.dirname, "../preload"),
+    rendererDir: join(import.meta.dirname, "../renderer"),
+    devUrl,
+    openExternal,
   });
-  if (app.isPackaged) window.removeMenu();
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://hubris.gg/")) void shell.openExternal(url);
-    return { action: "deny" };
+  shell.window.on("closed", () => {
+    shell = undefined;
+    app.quit();
   });
-  window.webContents.on("will-navigate", (event) => event.preventDefault());
-  if (devUrl) void window.loadURL(devUrl);
-  else void window.loadFile(indexFile);
 };
 
 // A second instance would write the same vault file, so focus the first one instead.
@@ -122,14 +124,12 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    const [window] = BrowserWindow.getAllWindows();
-    if (window?.isMinimized()) window.restore();
-    window?.focus();
+    shell?.focus();
   });
   void app.whenReady().then(() => {
+    denyAllPermissions(session.defaultSession);
     const updates = registerIpc();
     createWindow();
     void updates.checkInBackground();
   });
-  app.on("window-all-closed", () => app.quit());
 }

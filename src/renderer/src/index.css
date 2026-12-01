@@ -302,9 +302,16 @@
   }
 }
 
-/* Parts of the top bar that move the window. */
+/* The top bar page: the window moves by its background, buttons do not. */
 .app-drag {
   -webkit-app-region: drag;
+}
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+/* The view is enlarged and see-through while a menu or the error screen shows. */
+html.shell body {
+  background: transparent;
 }
 
 @layer base {

@@ -65,6 +65,15 @@ export type Account = AccountInput & {
   profile: Profile | null;
 };
 
+/**
+ * Whether "Update all" loads this account. A banned account is loaded once, until it has
+ * player data; after that only its own Update button refreshes it.
+ */
+export const inUpdateAll = (account: Account) =>
+  Boolean(account.riotId) &&
+  hasPlayerData(account.region) &&
+  !(account.banned && account.profile);
+
 export type Result<T> =
   | { ok: true; value: T }
   | { ok: false; error: string; rateLimited?: boolean };

@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, RefreshCw, X } from "lucide-react";
 
-import logo from "@/assets/logo.svg";
 import { AccountDetail } from "@/components/AccountDetail";
 import { AccountForm } from "@/components/AccountForm";
 import { AccountList } from "@/components/AccountList";
 import { Notices, type Notice } from "@/components/Notices";
-import { SettingsMenu } from "@/components/SettingsMenu";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { longDate, shortAge } from "@/lib/format";
@@ -14,7 +12,13 @@ import { cn } from "@/lib/utils";
 import { groupAccounts } from "../../shared/groups.ts";
 import { lookupKey } from "../../shared/riotId.ts";
 import { DEFAULT_DIRECTION, sortAccounts, type SortKey } from "../../shared/sort.ts";
-import { hasPlayerData, type Account, type AccountInput, type Result } from "../../shared/types.ts";
+import {
+  hasPlayerData,
+  inUpdateAll,
+  type Account,
+  type AccountInput,
+  type Result,
+} from "../../shared/types.ts";
 
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "rank", label: "Rank" },
@@ -80,7 +84,6 @@ export function App() {
   if (loadError) {
     return (
       <main className="flex h-full items-center justify-center p-8">
-        <div className="app-drag fixed inset-x-0 top-0 h-12" />
         <p role="alert" className="max-w-lg text-sm text-destructive select-text">
           {loadError}
         </p>
@@ -192,19 +195,13 @@ export function App() {
     setLastUpdateAll(now);
   };
 
-  const updatable = sorted.filter(
-    (account) => account.riotId && hasPlayerData(account.region),
-  );
+  const updatable = sorted.filter(inUpdateAll);
   const shownErrors = [...errors, ...updateErrors];
 
   return (
     <div className="flex h-full select-none">
       <aside className="flex w-80 shrink-0 flex-col border-r bg-sidebar">
-        <div className="app-drag flex h-12 shrink-0 items-center gap-2 px-4">
-          <img src={logo} alt="hubris.gg" className="h-5" />
-          <span className="text-sm font-semibold text-muted-foreground">Vault</span>
-        </div>
-        <div className="flex gap-1.5 px-4 py-2">
+        <div className="flex gap-1.5 px-4 pt-4 pb-2">
           <Button
             variant="outline"
             className="flex-1 px-2 text-xs"
@@ -227,7 +224,6 @@ export function App() {
               <span className="text-muted-foreground">{shortAge(lastUpdateAll)}</span>
             )}
           </Button>
-          <SettingsMenu />
         </div>
         <div className="flex items-center gap-1 px-4 pb-1" role="group" aria-label="Sort by">
           {SORTS.map(({ key, label }) => {
@@ -283,8 +279,6 @@ export function App() {
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
-        {/* The rest of the top bar; the window buttons sit at its right end. */}
-        <div className="app-drag h-12 shrink-0" />
         {shownErrors.length > 0 && (
           <div role="alert" className="flex items-start gap-2 border-b px-6 py-2">
             <ul className="max-h-24 min-w-0 flex-1 overflow-y-auto text-sm text-destructive select-text">
@@ -306,7 +300,7 @@ export function App() {
           </div>
         )}
         <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block">
-          <div className="mx-auto max-w-[52rem] px-6 pt-2 pb-8">
+          <div className="mx-auto max-w-[52rem] px-6 pt-4 pb-8">
             {mode === "create" ? (
               <AccountForm
                 title="Add account"

@@ -1,7 +1,20 @@
-# hubris.gg Vault
+# hubris.gg
 
-A Windows desktop app that stores League of Legends accounts and shows their
-level, profile icon and rank from [hubris.gg](https://hubris.gg).
+The desktop app of [hubris.gg](https://hubris.gg), for Windows. It has two views,
+switched by the tabs in its top bar:
+
+- **Website** shows hubris.gg itself, loaded live. A change to the website
+  appears in the app without a new release.
+- **Vault** is a local vault for League of Legends accounts with their level,
+  profile icon and rank from hubris.gg. It sits to the right of the website's
+  sidebar, which stays visible. Clicking a sidebar entry that opens a hubris.gg page switches back
+  to the website. Ctrl+S folds the website sidebar from either tab, and Alt+Left,
+  Alt+Right and F5 also work from the vault.
+
+The top bar also has Back, Forward and Reload for the website (Alt+Left,
+Alt+Right, F5 and Ctrl+R work too) and the settings menu with **Check for
+updates**. Ctrl+1, Ctrl+2 and Ctrl+3 open Search, Multisearch and Top Players
+on the website from either tab.
 
 ## Develop
 
@@ -19,6 +32,41 @@ pnpm dist       # Windows installer in dist/
 Copied passwords are removed from the clipboard after 30 seconds or when the app
 closes, unless something else was copied meanwhile. The Windows clipboard history
 (Win+V), if turned on, keeps its own copy.
+
+## How the window is built
+
+One window with three views: the website (own session, `persist:hubris`), the
+vault (the app's own page) and the top bar (the app's own page, always on top).
+Electron main owns the state (tab, Back/Forward, loading, failed) and pushes it
+to the top bar. A small script in the website reports the width of its sidebar,
+so the vault can sit next to it. While a menu is open or the error screen shows,
+the top bar covers the whole window (see-through), so nothing is clipped.
+
+### Security model
+
+- The website runs sandboxed with context isolation and no Node. Its preload
+  exposes **nothing** to the page: no `window.vault`, no IPC. It only sends the
+  sidebar width and sidebar clicks to the app, and only on `https://hubris.gg`.
+- Every IPC channel checks who is asking: vault channels only answer the vault
+  view showing the app's own `index.html`, top bar channels only the top bar
+  showing `shell.html`, website channels only the website's top frame on
+  `https://hubris.gg` and only with validated values.
+- The website's main frame can only stay on `https://hubris.gg` (checked on
+  navigation and redirect). Any other `https` link opens in the system browser;
+  everything else (`http`, `file`, custom schemes) is dropped. Pop-ups are never
+  created. A link from the vault to hubris.gg opens in the website view.
+- No web permission is granted (camera, location, notifications, ...), except
+  the copy buttons of hubris.gg, which may write text to the clipboard. The
+  website cannot read the clipboard.
+- The vault and its passwords never reach the website: they are in different
+  views with different sessions and no connection between them.
+
+### Offline
+
+The vault works without a network. If hubris.gg cannot be loaded, the Website tab
+shows an error with **Try again**; the vault tab stays usable and then covers the
+whole window width, because there is no website sidebar. Player data updates in
+the vault need the network, as before.
 
 ## Updates
 
@@ -46,7 +94,7 @@ All accounts are in one JSON file, encrypted with Electron `safeStorage`:
 - If `vault.bin` is missing but a `.bak` or `.tmp` copy exists, the app does not
   start empty. Rename the copy to `vault.bin` to restore it.
 
-Development and the installed app use the same folder.
+The folder keeps the name of the old product ("hubris.gg Vault") on purpose: the app is called hubris.gg now, but sets this folder itself so the vault stays where it was. Development and the installed app use the same folder.
 
 ## hubris.gg
 
@@ -63,6 +111,8 @@ the Riot key stays on the server.
   old player data. One account is loaded at a time. If such a load fails, for
   example because the Riot ID does not exist, a notice pops up and the account
   stays saved.
+- **Update all** skips a banned account once it has player data; its own
+  **Update** button still refreshes it.
 - hubris.gg keeps no rank history. When a rank disappears, the vault keeps the
   last seen one. Before the first update it also reads the rank hubris.gg
   already has stored.
