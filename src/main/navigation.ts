@@ -32,8 +32,14 @@ export type KeyInput = {
   meta: boolean;
 };
 
-/** Browser shortcuts for the website. */
-export const shortcutFor = (input: KeyInput): "back" | "forward" | "reload" | null => {
+/** Pages of the website's sidebar that have a shortcut (Ctrl+1 to Ctrl+3). */
+export const SITE_PAGES = ["search", "multisearch", "top-players"] as const;
+export type SitePage = (typeof SITE_PAGES)[number];
+
+export type Shortcut = "back" | "forward" | "reload" | "toggle-sidebar" | SitePage;
+
+/** Browser shortcuts for the website, the sidebar fold and its pages. */
+export const shortcutFor = (input: KeyInput): Shortcut | null => {
   if (input.type !== "keyDown" || input.meta) return null;
   if (input.alt) {
     if (input.control || input.shift) return null;
@@ -42,6 +48,10 @@ export const shortcutFor = (input: KeyInput): "back" | "forward" | "reload" | nu
     return null;
   }
   if (input.key === "F5" && !input.shift) return "reload";
-  if ((input.key === "r" || input.key === "R") && input.control && !input.shift) return "reload";
-  return null;
+  if (!input.control || input.shift) return null;
+  const key = input.key.toLowerCase();
+  if (key === "r") return "reload";
+  if (key === "s") return "toggle-sidebar";
+  const page = SITE_PAGES[Number(key) - 1];
+  return /^[1-3]$/.test(key) && page ? page : null;
 };

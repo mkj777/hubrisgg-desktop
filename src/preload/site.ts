@@ -1,8 +1,9 @@
 import { ipcRenderer } from "electron";
 
 // Runs in the isolated world of hubris.gg and exposes nothing to the page. It
-// only tells the app how wide the website's sidebar is (so the vault can sit
-// next to it) and when the sidebar is clicked.
+// tells the app how wide the website's sidebar is (so the vault can sit next
+// to it) and when the sidebar is clicked, and carries out the app's shortcuts
+// for the sidebar.
 if (location.origin === "https://hubris.gg") {
   const gapWidth = () => {
     const gap = document.querySelector("[data-slot=sidebar-gap]");
@@ -72,4 +73,31 @@ if (location.origin === "https://hubris.gg") {
     },
     true,
   );
+
+  // Ctrl+S: the website's own sidebar shortcut (Ctrl+B) folds it.
+  ipcRenderer.on("site:toggle-sidebar", () => {
+    dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }));
+  });
+
+  // Ctrl+1 to Ctrl+3: the sidebar entry is clicked, so the website opens the
+  // page the way it does for a click (Search remembers the last search).
+  // Without the entry (the narrow layout hides it) the page is opened by path.
+  const pages: Record<string, { label: string; path: string }> = {
+    search: { label: "Search", path: "/" },
+    multisearch: { label: "Multisearch", path: "/multisearch" },
+    "top-players": { label: "Top Players", path: "/top-players" },
+  };
+  ipcRenderer.on("site:open-page", (_event, page: unknown) => {
+    const target = typeof page === "string" && Object.hasOwn(pages, page) ? pages[page] : null;
+    if (!target) return;
+    const entry = Array.from(document.querySelectorAll("a[data-slot=sidebar-menu-button]")).find(
+      (link) => link.textContent?.trim() === target.label,
+    );
+    if (entry instanceof HTMLElement) {
+      entry.click();
+      return;
+    }
+    history.pushState(null, "", target.path);
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
 }

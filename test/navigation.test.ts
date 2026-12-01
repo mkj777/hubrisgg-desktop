@@ -54,6 +54,13 @@ describe("shortcutFor", () => {
     expect(shortcutFor(key("r", { control: true }))).toBe("reload");
     expect(shortcutFor(key("R", { control: true }))).toBe("reload");
   });
+  it("folds the sidebar and opens its pages", () => {
+    expect(shortcutFor(key("s", { control: true }))).toBe("toggle-sidebar");
+    expect(shortcutFor(key("S", { control: true }))).toBe("toggle-sidebar");
+    expect(shortcutFor(key("1", { control: true }))).toBe("search");
+    expect(shortcutFor(key("2", { control: true }))).toBe("multisearch");
+    expect(shortcutFor(key("3", { control: true }))).toBe("top-players");
+  });
   it("ignores everything else", () => {
     expect(shortcutFor(key("ArrowLeft"))).toBeNull();
     expect(shortcutFor(key("ArrowLeft", { alt: true, control: true }))).toBeNull();
@@ -62,5 +69,10 @@ describe("shortcutFor", () => {
     expect(shortcutFor(key("F5", { alt: true }))).toBeNull();
     expect(shortcutFor(key("F5", { type: "keyUp" }))).toBeNull();
     expect(shortcutFor(key("ArrowLeft", { alt: true, meta: true }))).toBeNull();
+    expect(shortcutFor(key("s"))).toBeNull();
+    expect(shortcutFor(key("s", { control: true, shift: true }))).toBeNull();
+    expect(shortcutFor(key("s", { control: true, alt: true }))).toBeNull();
+    expect(shortcutFor(key("1"))).toBeNull();
+    for (const k of ["0", "4", "9", "1.5", "+1"]) expect(shortcutFor(key(k, { control: true }))).toBeNull();
   });
 });

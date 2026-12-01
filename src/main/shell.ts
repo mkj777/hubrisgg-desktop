@@ -246,7 +246,13 @@ export const createShell = ({
       event.preventDefault();
       if (action === "back") goBack();
       else if (action === "forward") goForward();
-      else reload();
+      else if (action === "reload") reload();
+      // The website folds its own sidebar; the vault follows the new width.
+      else if (action === "toggle-sidebar") sw.send("site:toggle-sidebar");
+      else {
+        selectTab("website");
+        sw.send("site:open-page", action);
+      }
     });
   shortcuts(sw);
   shortcuts(topbar.webContents);
